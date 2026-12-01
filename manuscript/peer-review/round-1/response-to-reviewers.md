@@ -122,11 +122,4 @@ Comment 4 (interpretation of derived indices). *Please retain their exploratory 
 
 Response. We revised the manuscript and the software accordingly. The "excellent/good/fair/poor" labels were replaced by neutral score bands (0–34, 35–54, 55–74, 75–100) in the manuscript and the application; the SRI is now disabled by default and labelled exploratory wherever it appears; its information panel no longer claims validation; and the application's report no longer contains uncited reference ranges, clinical notes, "recovery" categories, or recommendations. In the manuscript, LF/HF, the RMSSD/SDNN ratio (no longer called a vagal proxy; see Reviewer 2, comment 2), and the SRI are presented as descriptive or exploratory displays without autonomic or clinical meaning (Sections 2.3 and 2.4, Discussion, and Conclusions), and the positive LF/HF bias is reported in the Results and in the Discussion.
 
-# Other changes
-
-- Funding: the statement was aligned with the submitted version.
-- Software description updated to the revised version: support and warnings for other Bluetooth heart-rate sensors, import of RR files (including Garmin FIT files with beat-to-beat data), storage of the device, calibration, and artifact rule with each session, and approximately 7,700 lines of code.
-- Software versions used for the verification updated (Section 2.7).
-- New references: Lipponen and Tarvainen (2019), Peltola (2012), and García et al. (2013).
-
 We hope that the revised manuscript is now suitable for publication in Technologies.
