@@ -5,9 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>CardioTrace</title>
     <link rel="preconnect" href="https://cdn.plot.ly" crossorigin>
-    <script src="https://cdn.plot.ly/plotly-2.27.0.min.js" defer></script>
+    <script src="https://cdn.plot.ly/plotly-2.27.0.min.js" integrity="sha384-Hl48Kq2HifOWdXEjMsKo6qxqvRLTYqIGbvlENBmkHAxZKIGCXv43H6W1jA671RzC" crossorigin="anonymous" defer></script>
     <link rel="stylesheet" href="style.css">
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/gridstack@8.4.0/dist/gridstack.min.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/gridstack@8.4.0/dist/gridstack.min.css" integrity="sha384-q6nfn4takJ8IF7Ds07CgcGiU4fc1Hu8pcivOs8v+srEpKcL9b7fEYsfKXUBdsrki" crossorigin="anonymous">
 </head>
 <body>
     <div class="noise"></div>
@@ -268,6 +268,13 @@
                                 <span class="slider"></span>
                             </label>
                         </div>
+                        <div class="toggle-group" title="Also download the stored ECG (Polar sensors) as a separate CSV file">
+                            <span class="toggle-label">ECG file</span>
+                            <label class="switch">
+                                <input type="checkbox" id="ecgToggle">
+                                <span class="slider"></span>
+                            </label>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -356,83 +363,50 @@
                     </div>
                     <div class="modal-content">
                         <div class="sri-info-section">
-                            <h3>What is SRI?</h3>
-                            <p>The Stress Recovery Index (SRI) is a composite score (0-100) that quantifies your autonomic nervous system balance and recovery capacity. Higher scores indicate better stress resilience and parasympathetic activity.</p>
+                            <h3>What is the SRI?</h3>
+                            <p>The Stress Recovery Index (SRI) is an <strong>optional, exploratory</strong> composite score (0–100) shown as a visualization aid. It summarizes three descriptive features of the current recording in one number. It has <strong>not been validated</strong> against autonomic, recovery or clinical outcomes and does not measure stress, recovery or health. It is off by default (Settings → Show SRI).</p>
                         </div>
 
                         <div class="sri-info-section">
-                            <h3>How is it Calculated?</h3>
-                            <p>SRI combines three validated Heart Rate Variability (HRV) metrics with scientifically-weighted contributions:</p>
+                            <h3>How is it calculated?</h3>
+                            <p>Computed over the whole recording once at least 50 clean RR intervals are available. Each component is mapped to 0–100 and the three are combined with heuristic weights chosen by the developers (roughly equal, slightly favouring the two variability components):</p>
 
                             <div class="sri-component-explain">
                                 <div class="component-weight">35%</div>
                                 <div class="component-details">
-                                    <strong>RMSSD (Root Mean Square of Successive Differences)</strong>
-                                    <p>Measures beat-to-beat variability. Higher values indicate greater parasympathetic (rest-and-digest) activity. Optimal: >50ms</p>
+                                    <strong>RMSSD</strong>
+                                    <p>Short-term beat-to-beat variability. Score = RMSSD in ms, capped at 100 (a practical ceiling for short recordings, not a norm).</p>
                                 </div>
                             </div>
 
                             <div class="sri-component-explain">
                                 <div class="component-weight">35%</div>
                                 <div class="component-details">
-                                    <strong>LF/HF Ratio (Low Frequency / High Frequency)</strong>
-                                    <p>Balance between sympathetic and parasympathetic activity via frequency domain analysis. Lower ratios indicate better recovery. Optimal: 0.5-2.0</p>
+                                    <strong>LF/HF ratio (wavelet estimate)</strong>
+                                    <p>Inverse, piecewise-linear score: 100 for ratios ≤ 0.5, 70 at 2, 40 at 3 and 0 for ≥ 5. LF/HF is a descriptive spectral index with a small positive bias in this implementation; it is not a direct measure of sympathovagal balance.</p>
                                 </div>
                             </div>
 
                             <div class="sri-component-explain">
                                 <div class="component-weight">30%</div>
                                 <div class="component-details">
-                                    <strong>HR Recovery Rate</strong>
-                                    <p>Speed of heart rate decrease from peak to baseline. Faster recovery indicates better cardiovascular fitness and autonomic regulation.</p>
+                                    <strong>Heart-rate excursion</strong>
+                                    <p>Percentage decrease from the peak instantaneous heart rate to the lowest (or mean) value of the recording. It depends on the protocol (e.g. whether there was an exertion phase) and is not a heart-rate-recovery test.</p>
                                 </div>
                             </div>
                         </div>
 
                         <div class="sri-info-section">
-                            <h3>Interpretation</h3>
-                            <div class="sri-scale-guide">
-                                <div class="scale-item excellent">
-                                    <span class="scale-range">75-100</span>
-                                    <span class="scale-label">Excellent Recovery</span>
-                                    <p>Optimal autonomic balance, strong parasympathetic activity</p>
-                                </div>
-                                <div class="scale-item good">
-                                    <span class="scale-range">55-74</span>
-                                    <span class="scale-label">Good Recovery</span>
-                                    <p>Healthy stress response, adequate recovery capacity</p>
-                                </div>
-                                <div class="scale-item fair">
-                                    <span class="scale-range">35-54</span>
-                                    <span class="scale-label">Fair Recovery</span>
-                                    <p>Moderate stress detected, may benefit from relaxation techniques</p>
-                                </div>
-                                <div class="scale-item poor">
-                                    <span class="scale-range">0-34</span>
-                                    <span class="scale-label">Poor Recovery</span>
-                                    <p>High stress levels, prioritize recovery and rest</p>
-                                </div>
-                            </div>
+                            <h3>Score bands</h3>
+                            <p>The gauge colours the bands 0–34, 35–54, 55–74 and 75–100 for readability only. The bands are not health, stress or training categories.</p>
                         </div>
 
                         <div class="sri-info-section">
-                            <h3>Scientific Validation</h3>
-                            <p>This index is based on well-established HRV research:</p>
-                            <ul class="sri-references">
-                                <li><strong>RMSSD</strong>: Task Force of the European Society of Cardiology (1996) - Gold standard for parasympathetic activity measurement</li>
-                                <li><strong>Frequency Domain Analysis</strong>: Validated by hundreds of peer-reviewed studies for autonomic assessment</li>
-                                <li><strong>HR Recovery</strong>: Proven predictor of cardiovascular health and mortality risk (Cole et al., NEJM 1999)</li>
-                            </ul>
-                        </div>
-
-                        <div class="sri-info-section">
-                            <h3>Best Practices</h3>
+                            <h3>Use</h3>
                             <ul class="sri-best-practices">
-                                <li>Measure SRI at consistent times (e.g., morning, before exercise)</li>
-                                <li>Allow at least 2 minutes of stable recording for accurate results</li>
-                                <li>Track trends over days/weeks rather than single measurements</li>
-                                <li>Use alongside subjective stress assessment for complete picture</li>
-                                <li>Ensure proper sensor contact for data quality >95%</li>
+                                <li>Use it, if at all, to compare recordings made with the same protocol, duration and conditions</li>
+                                <li>Report the underlying indices (RMSSD, SDNN, spectral powers), not the SRI, in research outputs</li>
+                                <li>Do not use it for clinical, diagnostic or training decisions</li>
                             </ul>
                         </div>
                     </div>
@@ -519,7 +493,7 @@
                 <div class="grid-stack-item" gs-w="6" gs-h="5" gs-x="6" gs-y="15" gs-id="vagalProxy" id="vagalProxyItem">
                     <div class="grid-stack-item-content">
                         <div class="chart-container">
-                            <div class="chart-title">Vagal Proxy (RMSSD/SDNN)</div>
+                            <div class="chart-title">RMSSD/SDNN Ratio</div>
                             <div id="vagalProxyChart" class="gs-chart-div"></div>
                         </div>
                     </div>
@@ -875,7 +849,7 @@
                         <div class="sett-row sett-row-stacked">
                             <div class="sett-row-info">
                                 <span class="sett-row-label">Rolling Window</span>
-                                <span class="sett-row-sub">Duration for RMSSD and Vagal Proxy rolling calculations</span>
+                                <span class="sett-row-sub">Duration for the rolling RMSSD and RMSSD/SDNN calculations</span>
                             </div>
                             <input type="range" id="settingsRMSSDWindow" min="30" max="300" step="30" value="60" class="sett-slider">
                             <div class="sett-slider-labels">
@@ -888,11 +862,12 @@
                         <div class="sett-row sett-row-stacked">
                             <div class="sett-row-info">
                                 <span class="sett-row-label">Artifact Rejection</span>
-                                <span class="sett-row-sub">Max allowed Δ between consecutive RR intervals</span>
+                                <span class="sett-row-sub">Max allowed change from the preceding accepted RR interval</span>
                             </div>
                             <div class="sett-chip-group" id="artifactGroup">
+                                <button class="sett-chip active" data-method="percent" data-val="20">Relative<span>≤ 20 % · default</span></button>
                                 <button class="sett-chip" data-val="150">Strict<span>≤ 150 ms</span></button>
-                                <button class="sett-chip active" data-val="300">Moderate<span>≤ 300 ms</span></button>
+                                <button class="sett-chip" data-val="300">Moderate<span>≤ 300 ms</span></button>
                                 <button class="sett-chip" data-val="500">Loose<span>≤ 500 ms</span></button>
                             </div>
                             <p class="sett-hint-text" id="artifactLiveSummary"></p>
@@ -936,7 +911,7 @@
                         </label>
                         <label class="sett-toggle-row">
                             <div class="sett-toggle-icon">🧠</div>
-                            <div class="sett-toggle-info"><span>Vagal Proxy (RMSSD/SDNN)</span><span>Rolling autonomic balance index</span></div>
+                            <div class="sett-toggle-info"><span>RMSSD/SDNN Ratio</span><span>Rolling short-term / overall variability ratio</span></div>
                             <input type="checkbox" id="show_vagalProxy" checked class="sett-checkbox">
                         </label>
                     </div>
@@ -1150,8 +1125,8 @@
         </div>
 
     </div><!-- /.container -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js" defer></script>
-    <script src="https://cdn.jsdelivr.net/npm/gridstack@8.4.0/dist/gridstack-all.js" defer></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js" integrity="sha384-+mbV2IY1Zk/X1p/nWllGySJSUN8uMs+gUAN10Or95UBH0fpj6GfKgPmgC5EXieXG" crossorigin="anonymous" defer></script>
+    <script src="https://cdn.jsdelivr.net/npm/gridstack@8.4.0/dist/gridstack-all.js" integrity="sha384-rZJItk7sjsmWIvh3S+PFj5v4sYvN+WAJS5+S/zKwBCVojIlxw2MTf0M6x+/Zh/a/" crossorigin="anonymous" defer></script>
     <script src="engine.js" defer></script>
 </body>
 </html>

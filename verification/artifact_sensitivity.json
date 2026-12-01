@@ -1,0 +1,482 @@
+[
+ {
+  "condition": "real",
+  "setting": "\u0394 \u2264 150 ms",
+  "n_series": 1,
+  "flagged_pct": {
+   "mean": 0.0,
+   "min": 0.0,
+   "max": 0.0
+  },
+  "rmssd_error_pct": {
+   "mean": 0.0,
+   "min": 0.0,
+   "max": 0.0
+  },
+  "sdnn_error_pct": {
+   "mean": 0.0,
+   "min": 0.0,
+   "max": 0.0
+  }
+ },
+ {
+  "condition": "real",
+  "setting": "\u0394 \u2264 300 ms (default)",
+  "n_series": 1,
+  "flagged_pct": {
+   "mean": 0.0,
+   "min": 0.0,
+   "max": 0.0
+  },
+  "rmssd_error_pct": {
+   "mean": 0.0,
+   "min": 0.0,
+   "max": 0.0
+  },
+  "sdnn_error_pct": {
+   "mean": 0.0,
+   "min": 0.0,
+   "max": 0.0
+  }
+ },
+ {
+  "condition": "real",
+  "setting": "\u0394 \u2264 500 ms",
+  "n_series": 1,
+  "flagged_pct": {
+   "mean": 0.0,
+   "min": 0.0,
+   "max": 0.0
+  },
+  "rmssd_error_pct": {
+   "mean": 0.0,
+   "min": 0.0,
+   "max": 0.0
+  },
+  "sdnn_error_pct": {
+   "mean": 0.0,
+   "min": 0.0,
+   "max": 0.0
+  }
+ },
+ {
+  "condition": "real",
+  "setting": "\u0394 \u2264 20 % (Malik)",
+  "n_series": 1,
+  "flagged_pct": {
+   "mean": 0.0,
+   "min": 0.0,
+   "max": 0.0
+  },
+  "rmssd_error_pct": {
+   "mean": 0.0,
+   "min": 0.0,
+   "max": 0.0
+  },
+  "sdnn_error_pct": {
+   "mean": 0.0,
+   "min": 0.0,
+   "max": 0.0
+  }
+ },
+ {
+  "condition": "real",
+  "setting": "Running median, medium (25 %)",
+  "n_series": 1,
+  "flagged_pct": {
+   "mean": 0.0,
+   "min": 0.0,
+   "max": 0.0
+  },
+  "rmssd_error_pct": {
+   "mean": 0.0,
+   "min": 0.0,
+   "max": 0.0
+  },
+  "sdnn_error_pct": {
+   "mean": 0.0,
+   "min": 0.0,
+   "max": 0.0
+  }
+ },
+ {
+  "condition": "real",
+  "setting": "Automatic (Lipponen & Tarvainen)",
+  "n_series": 1,
+  "flagged_pct": {
+   "mean": 0.3051881993896236,
+   "min": 0.3051881993896236,
+   "max": 0.3051881993896236
+  },
+  "rmssd_error_pct": {
+   "mean": 0.4160190326148636,
+   "min": 0.4160190326148636,
+   "max": 0.4160190326148636
+  },
+  "sdnn_error_pct": {
+   "mean": -0.017343397311169094,
+   "min": -0.017343397311169094,
+   "max": -0.017343397311169094
+  }
+ },
+ {
+  "condition": "rest+1%",
+  "setting": "\u0394 \u2264 150 ms",
+  "n_series": 20,
+  "flagged_pct": {
+   "mean": 1.9632768361581916,
+   "min": 1.694915254237288,
+   "max": 1.9774011299435028
+  },
+  "rmssd_error_pct": {
+   "mean": 0.8119883435971171,
+   "min": -0.6409699538063899,
+   "max": 1.701123680899556
+  },
+  "sdnn_error_pct": {
+   "mean": -0.05011706573663895,
+   "min": -1.3124131433931465,
+   "max": 0.881671842440186
+  }
+ },
+ {
+  "condition": "rest+1%",
+  "setting": "\u0394 \u2264 300 ms (default)",
+  "n_series": 20,
+  "flagged_pct": {
+   "mean": 1.483050847457627,
+   "min": 1.1299435028248588,
+   "max": 1.9774011299435028
+  },
+  "rmssd_error_pct": {
+   "mean": 35.53521616476233,
+   "min": 15.596333777779066,
+   "max": 64.96877136303976
+  },
+  "sdnn_error_pct": {
+   "mean": 21.717612423226363,
+   "min": 10.375416175867887,
+   "max": 34.59447355834
+  }
+ },
+ {
+  "condition": "rest+1%",
+  "setting": "\u0394 \u2264 500 ms",
+  "n_series": 20,
+  "flagged_pct": {
+   "mean": 0.8757062146892653,
+   "min": 0.5649717514124294,
+   "max": 1.1299435028248588
+  },
+  "rmssd_error_pct": {
+   "mean": 66.76862327247889,
+   "min": 59.69218511078938,
+   "max": 73.61506060764461
+  },
+  "sdnn_error_pct": {
+   "mean": 56.545104332795994,
+   "min": 37.33451812350065,
+   "max": 66.85362343612567
+  }
+ },
+ {
+  "condition": "rest+1%",
+  "setting": "\u0394 \u2264 20 % (Malik)",
+  "n_series": 20,
+  "flagged_pct": {
+   "mean": 1.9632768361581916,
+   "min": 1.694915254237288,
+   "max": 1.9774011299435028
+  },
+  "rmssd_error_pct": {
+   "mean": 0.8119883435971171,
+   "min": -0.6409699538063899,
+   "max": 1.701123680899556
+  },
+  "sdnn_error_pct": {
+   "mean": -0.05011706573663895,
+   "min": -1.3124131433931465,
+   "max": 0.881671842440186
+  }
+ },
+ {
+  "condition": "rest+1%",
+  "setting": "Running median, medium (25 %)",
+  "n_series": 20,
+  "flagged_pct": {
+   "mean": 1.9350282485875703,
+   "min": 1.694915254237288,
+   "max": 1.9774011299435028
+  },
+  "rmssd_error_pct": {
+   "mean": 2.0291742693732755,
+   "min": -0.6409699538063899,
+   "max": 13.387758844774277
+  },
+  "sdnn_error_pct": {
+   "mean": 0.6207737922384499,
+   "min": -0.8549786823914217,
+   "max": 6.126244473469791
+  }
+ },
+ {
+  "condition": "rest+1%",
+  "setting": "Automatic (Lipponen & Tarvainen)",
+  "n_series": 20,
+  "flagged_pct": {
+   "mean": 2.669491525423729,
+   "min": 1.694915254237288,
+   "max": 3.1073446327683616
+  },
+  "rmssd_error_pct": {
+   "mean": 9.782276440858507,
+   "min": 6.071671302850306,
+   "max": 37.55128626802946
+  },
+  "sdnn_error_pct": {
+   "mean": 6.3328291607206895,
+   "min": 3.8189423903082176,
+   "max": 18.131778573864995
+  }
+ },
+ {
+  "condition": "rest+3%",
+  "setting": "\u0394 \u2264 150 ms",
+  "n_series": 20,
+  "flagged_pct": {
+   "mean": 4.9858356940509925,
+   "min": 4.53257790368272,
+   "max": 5.09915014164306
+  },
+  "rmssd_error_pct": {
+   "mean": 3.271837392515978,
+   "min": 0.6103995533394583,
+   "max": 9.848145397187608
+  },
+  "sdnn_error_pct": {
+   "mean": 0.5887902357373398,
+   "min": -1.048027556799682,
+   "max": 5.127223351876128
+  }
+ },
+ {
+  "condition": "rest+3%",
+  "setting": "\u0394 \u2264 300 ms (default)",
+  "n_series": 20,
+  "flagged_pct": {
+   "mean": 3.9660056657223786,
+   "min": 3.1161473087818696,
+   "max": 4.81586402266289
+  },
+  "rmssd_error_pct": {
+   "mean": 68.32004482209115,
+   "min": 37.43356980813507,
+   "max": 108.67150133350158
+  },
+  "sdnn_error_pct": {
+   "mean": 47.36000054719237,
+   "min": 28.41814631209112,
+   "max": 72.04454472530975
+  }
+ },
+ {
+  "condition": "rest+3%",
+  "setting": "\u0394 \u2264 500 ms",
+  "n_series": 20,
+  "flagged_pct": {
+   "mean": 2.2804532577903687,
+   "min": 1.9830028328611897,
+   "max": 2.8328611898016995
+  },
+  "rmssd_error_pct": {
+   "mean": 134.81010537550546,
+   "min": 120.71431321533063,
+   "max": 146.8141777917834
+  },
+  "sdnn_error_pct": {
+   "mean": 119.91832192718729,
+   "min": 97.14831733547666,
+   "max": 134.2624025481278
+  }
+ },
+ {
+  "condition": "rest+3%",
+  "setting": "\u0394 \u2264 20 % (Malik)",
+  "n_series": 20,
+  "flagged_pct": {
+   "mean": 5.000000000000002,
+   "min": 4.53257790368272,
+   "max": 5.09915014164306
+  },
+  "rmssd_error_pct": {
+   "mean": 3.2589036161042584,
+   "min": 0.6103995533394583,
+   "max": 9.848145397187608
+  },
+  "sdnn_error_pct": {
+   "mean": 0.5868295605753923,
+   "min": -1.048027556799682,
+   "max": 5.127223351876128
+  }
+ },
+ {
+  "condition": "rest+3%",
+  "setting": "Running median, medium (25 %)",
+  "n_series": 20,
+  "flagged_pct": {
+   "mean": 4.957507082152976,
+   "min": 4.53257790368272,
+   "max": 5.09915014164306
+  },
+  "rmssd_error_pct": {
+   "mean": 3.944453823729142,
+   "min": 0.6103995533394583,
+   "max": 14.771882078619576
+  },
+  "sdnn_error_pct": {
+   "mean": 0.9546776248105486,
+   "min": -1.048027556799682,
+   "max": 6.815770212960678
+  }
+ },
+ {
+  "condition": "rest+3%",
+  "setting": "Automatic (Lipponen & Tarvainen)",
+  "n_series": 20,
+  "flagged_pct": {
+   "mean": 6.218130311614731,
+   "min": 5.38243626062323,
+   "max": 6.798866855524079
+  },
+  "rmssd_error_pct": {
+   "mean": 17.017520646237404,
+   "min": 11.943949910547639,
+   "max": 24.23273375715351
+  },
+  "sdnn_error_pct": {
+   "mean": 14.559710392959545,
+   "min": 7.7989802753125375,
+   "max": 31.936056204002053
+  }
+ },
+ {
+  "condition": "slowbreath",
+  "setting": "\u0394 \u2264 150 ms",
+  "n_series": 20,
+  "flagged_pct": {
+   "mean": 3.1124364692459285,
+   "min": 1.2903225806451613,
+   "max": 5.483870967741935
+  },
+  "rmssd_error_pct": {
+   "mean": 6.7229152571535185,
+   "min": 3.482844508818961,
+   "max": 11.500460976415095
+  },
+  "sdnn_error_pct": {
+   "mean": 0.6849456550194646,
+   "min": -0.13182989483335547,
+   "max": 1.5019174009066034
+  }
+ },
+ {
+  "condition": "slowbreath",
+  "setting": "\u0394 \u2264 300 ms (default)",
+  "n_series": 20,
+  "flagged_pct": {
+   "mean": 0.0,
+   "min": 0.0,
+   "max": 0.0
+  },
+  "rmssd_error_pct": {
+   "mean": 0.0,
+   "min": 0.0,
+   "max": 0.0
+  },
+  "sdnn_error_pct": {
+   "mean": 0.0,
+   "min": 0.0,
+   "max": 0.0
+  }
+ },
+ {
+  "condition": "slowbreath",
+  "setting": "\u0394 \u2264 500 ms",
+  "n_series": 20,
+  "flagged_pct": {
+   "mean": 0.0,
+   "min": 0.0,
+   "max": 0.0
+  },
+  "rmssd_error_pct": {
+   "mean": 0.0,
+   "min": 0.0,
+   "max": 0.0
+  },
+  "sdnn_error_pct": {
+   "mean": 0.0,
+   "min": 0.0,
+   "max": 0.0
+  }
+ },
+ {
+  "condition": "slowbreath",
+  "setting": "\u0394 \u2264 20 % (Malik)",
+  "n_series": 20,
+  "flagged_pct": {
+   "mean": 0.0,
+   "min": 0.0,
+   "max": 0.0
+  },
+  "rmssd_error_pct": {
+   "mean": 0.0,
+   "min": 0.0,
+   "max": 0.0
+  },
+  "sdnn_error_pct": {
+   "mean": 0.0,
+   "min": 0.0,
+   "max": 0.0
+  }
+ },
+ {
+  "condition": "slowbreath",
+  "setting": "Running median, medium (25 %)",
+  "n_series": 20,
+  "flagged_pct": {
+   "mean": 7.966497251322477,
+   "min": 7.096774193548387,
+   "max": 9.03225806451613
+  },
+  "rmssd_error_pct": {
+   "mean": -0.30926674943517585,
+   "min": -0.9766826438050956,
+   "max": 0.3392805509938184
+  },
+  "sdnn_error_pct": {
+   "mean": -6.504045200021361,
+   "min": -7.891018267652342,
+   "max": -5.37791522098913
+  }
+ },
+ {
+  "condition": "slowbreath",
+  "setting": "Automatic (Lipponen & Tarvainen)",
+  "n_series": 20,
+  "flagged_pct": {
+   "mean": 0.0,
+   "min": 0.0,
+   "max": 0.0
+  },
+  "rmssd_error_pct": {
+   "mean": 9.110497211040978e-15,
+   "min": -4.864163781222155e-13,
+   "max": 6.582114456712433e-13
+  },
+  "sdnn_error_pct": {
+   "mean": 3.0669614724613803e-15,
+   "min": -7.447123101757559e-13,
+   "max": 5.020694337493549e-13
+  }
+ }
+]

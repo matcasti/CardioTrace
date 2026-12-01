@@ -18,6 +18,8 @@ let sessionTags = [];
 let rollingRMSSD = [];
 let rollingRMSSDTimes = [];
 let ecgData = [];
+let ecgAllT = [], ecgAllV = []; // whole-recording ECG on the RR clock (s ≥ 0, µV), stored with the session
+let sessionECG = null;          // { fs, t: Float64Array, v: Int32Array } of a restored session, else null
 let ecgTimestamps = [];
 let sriScore = 0;
 let sriComponents = { rmssd: 0, lfhf: 0, hrRecovery: 0 };
@@ -43,7 +45,8 @@ const DEFAULT_SETTINGS = {
     autosaveSecs: 10,
     rmssdWindow: 60,
     artifactThreshold: 300,                  // Δ method: max |RR − previous accepted| (ms)
-    artifactMethod: 'delta',                 // live method: 'delta' | 'percent' | 'median' (see ARTIFACT_METHODS)
+    artifactMethod: 'percent',               // live method: 'delta' | 'percent' | 'median' (see ARTIFACT_METHODS);
+                                             // 20 % default: verification/artifact_sensitivity.py (rev. 1)
     artifactPercent: 20,                     // percent method: max deviation (% of previous accepted)
     artifactMedianLevel: 'medium',           // median method: Kubios-style level (MEDIAN_LEVELS)
     artifactRetro: { method: 'lipponen', correction: 'interpolate', percent: 20, deltaMs: 300, level: 'medium', iterative: true },
@@ -51,7 +54,7 @@ const DEFAULT_SETTINGS = {
         ecg: true, rr: true, rollingRMSSD: true,
         poincare: true, psd: true, hr: true, vagalProxy: true
     },
-    showSRI: true,
+    showSRI: false,                          // exploratory score: opt-in (Settings → Show SRI)
     exportLight: true,                       // white background on single-plot PNG/SVG downloads
     appearance: { accent: 'indigo', density: 'comfortable', radius: 20, effects: true, motion: true },
     chartPrefs: {},                          // per-plot customisation, keyed by chart key (see CHART_META)
@@ -79,7 +82,7 @@ function mergeSettings(p) {
     m.autosaveSecs      = Math.round(clampNum(m.autosaveSecs, 5, 120, DEFAULT_SETTINGS.autosaveSecs));
     m.rmssdWindow       = Math.round(clampNum(m.rmssdWindow, 30, 300, DEFAULT_SETTINGS.rmssdWindow));
     m.artifactThreshold = clampNum(m.artifactThreshold, 50, 1000, DEFAULT_SETTINGS.artifactThreshold);
-    if (!['delta', 'percent', 'median'].includes(m.artifactMethod)) m.artifactMethod = 'delta';
+    if (!['delta', 'percent', 'median'].includes(m.artifactMethod)) m.artifactMethod = DEFAULT_SETTINGS.artifactMethod;
     m.artifactPercent   = clampNum(m.artifactPercent, 5, 50, DEFAULT_SETTINGS.artifactPercent);
     if (!['vlow', 'low', 'medium', 'strong', 'vstrong'].includes(m.artifactMedianLevel)) m.artifactMedianLevel = 'medium';
     const ar = { ...DEFAULT_SETTINGS.artifactRetro, ...((p.artifactRetro && typeof p.artifactRetro === 'object') ? p.artifactRetro : {}) };
@@ -328,6 +331,7 @@ let calibrationEndTime = null;
 let sessionCalibrationSecs = null; // calibration length used by the current recording (s)
 let rawRRIntervals = []; // Store all raw data
 let rawTimestamps = []; // Store all raw timestamps
+let rawArrivals = [];   // arrival time (s, RR clock) of the notification that carried each raw interval
 const REANCHOR_BEATS = 3;  // artifact filter: consistent beats needed to re-anchor (see rrFilterStep)
 let _rrRun = [];          // live: pending run of mutually consistent, Δ-rejected beats [{rr, t}]
 let shownSessionId = null;      // stored session displayed in the Record tab (after restore), else null
@@ -994,8 +998,6 @@ function generateMonitorHTML() {
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>CardioTrace — Subject Monitor</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;900&display=swap" rel="stylesheet">
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 :root{--bg:#070d1a;--card:#111827;--text:#f1f5f9;--sub:#64748b;
@@ -1062,7 +1064,7 @@ body{background:var(--bg);color:var(--text);
 const bc=new BroadcastChannel('cardiotrace-monitor');
 const COLORS={excellent:'#10b981',good:'#22d3ee',fair:'#f59e0b',poor:'#ef4444'};
 function getSRIClass(s){return s>=75?'excellent':s>=55?'good':s>=35?'fair':s>0?'poor':'';}
-function getSRILabel(s){return s>=75?'Excellent Recovery':s>=55?'Good Recovery':s>=35?'Fair Recovery':s>0?'Poor Recovery':'Waiting for data';}
+function getSRILabel(s){return s>=75?'SRI band 75–100':s>=55?'SRI band 55–74':s>=35?'SRI band 35–54':s>0?'SRI band 0–34':'Waiting for data';}
 bc.onmessage=(e)=>{
   const d=e.data;
   document.getElementById('subjectEl').textContent=d.subjectName&&d.subjectName!=='Anonymous'?d.subjectName:'';
@@ -1114,7 +1116,7 @@ function computeSessionMetrics(session) {
         rmssd = Math.sqrt(sqSum / (n - 1));
     }
 
-    const pnn50   = n > 1 ? (nn50 / (n - 1)) * 100 : 0;
+    const pnn50   = n > 1 ? (nn50 / n) * 100 : 0;          // Task Force (1996): NN50 / number of NN intervals
     const hrVals  = rr.map(r => 60000 / r);
     const mean_hr = hrVals.reduce((a, b) => a + b, 0) / hrVals.length;
     const min_hr  = hrVals.reduce((a, b) => Math.min(a, b), Infinity);   // no spread: long sessions overflow the stack
@@ -1407,6 +1409,7 @@ async function exportSelectedZip() {
                 zip.file(`${base}.txt`, s.rrIntervals.map(r => r.toFixed(3)).join('\n'));
             } else {
                 zip.file(`${base}.csv`, storedSessionCSV(s));
+                if (s.ecg && s.ecg.v && s.ecg.v.length) zip.file(`${base}_ecg.csv`, ecgCSV(s.ecg, s.filename));
             }
         }
 
@@ -2910,6 +2913,7 @@ async function saveSession(sessionData, sessionId = null) {
             timestamps: sessionData.timestamps,
             rawRRIntervals: sessionData.rawRRIntervals || [],
             rawTimestamps: sessionData.rawTimestamps || [],
+            rawArrivals: sessionData.rawArrivals || [],
             eventMarkers: sessionData.eventMarkers,
             annotations: sessionData.annotations || [],
             tags: sessionData.tags || [],
@@ -2924,6 +2928,7 @@ async function saveSession(sessionData, sessionId = null) {
             calibrationSecs: sessionData.calibrationSecs ?? null,
             device:       sessionData.device ?? null,
             artifactFilter: sessionData.artifactFilter ?? null,
+            ecg:          sessionData.ecg ?? null,
             importedFrom: sessionData.importedFrom ?? null,
             subjectId:    sessionData.subjectId    !== undefined ? sessionData.subjectId    : currentSubjectId,
             subjectName:  sessionData.subjectName  !== undefined ? sessionData.subjectName  : currentSubjectName,
@@ -3069,6 +3074,7 @@ async function autoSaveSession() {
     _autoSaveDone = new Promise(r => { _finishAutoSave = r; });
 
     try {
+        refineLiveTimestamps();
         const { avgRR, rmssd } = recentWindowStats(sessionNowSeconds());
 
         const sessionId = await saveSession({
@@ -3078,6 +3084,7 @@ async function autoSaveSession() {
             timestamps: [...timestamps],
             rawRRIntervals: [...rawRRIntervals],
             rawTimestamps: [...rawTimestamps],
+            rawArrivals: [...rawArrivals],
             eventMarkers: [...eventMarkers],
             annotations: [...sessionAnnotations],
             tags: [...sessionTags],
@@ -3089,6 +3096,7 @@ async function autoSaveSession() {
             calibrationSecs: sessionCalibrationSecs,
             device: sessionDeviceInfo,
             artifactFilter: sessionArtifactCfg,
+            ecg: ecgSnapshot(),
             subjectId:    currentSubjectId,
             subjectName:  currentSubjectName,
             protocolId:   activeProtocol?.id   ?? null,
@@ -3474,6 +3482,7 @@ async function restoreSession(id) {
         sessionCalibrationSecs = session.calibrationSecs ?? null;
         sessionDeviceInfo = session.device ?? null;
         sessionArtifactCfg = session.artifactFilter ?? null;
+        sessionECG = session.ecg && session.ecg.v && session.ecg.v.length ? session.ecg : null;
         shownSessionId = session.id;
         shownSessionMeta = { name: session.filename || 'Session', startTime: session.startTime || session.timestamp, duration: session.duration || 0,
                              subject: session.subjectName && session.subjectName !== 'Anonymous' ? session.subjectName : '' };
@@ -3513,7 +3522,9 @@ async function restoreSession(id) {
         updateSRI();
         renderAnnotations();
         renderTags();
-        setChartPlaceholder('ecgChart', '〰️', 'The ECG is shown only while recording live (it is not stored)');
+        setChartPlaceholder('ecgChart', '〰️', sessionECG
+            ? `ECG stored with this session (${Math.round(sessionECG.v.length / sessionECG.fs)} s) — export it with Download and “ECG file” on`
+            : 'No ECG stored for this session (ECG is recorded only from Polar sensors)');
         const mHR = sessionMetrics(session);                   // no live heart rate: show the session mean
         hrValue.textContent = mHR ? Math.round(mHR.mean_hr) : '--';
         hrValue.title = 'Mean heart rate of the saved session';
@@ -3576,6 +3587,7 @@ async function bulkDownloadSessions(opts = {}) {
             } else { // csv (default)
                 content = storedSessionCSV(session);
                 ext = 'csv';
+                if (session.ecg && session.ecg.v && session.ecg.v.length) zip.file(`${baseName}_ecg.csv`, ecgCSV(session.ecg, session.filename));
             }
 
             zip.file(`${baseName}.${ext}`, content);
@@ -4272,8 +4284,8 @@ document.getElementById('settingsRMSSDWindow').addEventListener('input', (e) => 
 // Artifact rejection chips
 document.querySelectorAll('#artifactGroup .sett-chip').forEach(btn => {
     btn.addEventListener('click', () => {
-        appSettings.artifactThreshold = parseInt(btn.dataset.val);
-        appSettings.artifactMethod = 'delta';
+        if (btn.dataset.method === 'percent') { appSettings.artifactMethod = 'percent'; appSettings.artifactPercent = parseInt(btn.dataset.val); }
+        else { appSettings.artifactThreshold = parseInt(btn.dataset.val); appSettings.artifactMethod = 'delta'; }
         updateArtifactSettingsSummary();
         document.querySelectorAll('#artifactGroup .sett-chip').forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
@@ -4342,6 +4354,7 @@ async function performSessionReset(showConfirm = true) {
     timestamps = [];
     rawRRIntervals = [];
     rawTimestamps = [];
+    rawArrivals = [];
     _rrRun = [];
     eventMarkers = [];
     sessionAnnotations = [];
@@ -4350,6 +4363,7 @@ async function performSessionReset(showConfirm = true) {
     rollingRMSSDTimes = [];
     ecgData = [];
     ecgTimestamps = [];
+    ecgAllT = []; ecgAllV = []; sessionECG = null;
 
     sriScore = 0;
     sriComponents = { rmssd: 0, lfhf: 0, hrRecovery: 0 };
@@ -4510,6 +4524,7 @@ async function connect() {
         }, 6000);
 
         sessionArtifactCfg = liveArtifactCfg();      // fixed for this recording: one criterion per session
+        ecgAllT = []; ecgAllV = []; sessionECG = null;
         shownSessionId = null;
 
         // Start calibration period
@@ -4583,6 +4598,7 @@ function disconnect(skipConfirm = false) {
         updateModesAvailability();
         if (device) {
             if (rrIntervals.length > 0) {
+                refineLiveTimestamps();
                 // final save: anchor to the last recorded beat (the link may have been down for a while)
                 const { avgRR, rmssd } = recentWindowStats(timestamps[timestamps.length - 1]);
                 const finalSid = currentSessionId;
@@ -4593,6 +4609,7 @@ function disconnect(skipConfirm = false) {
                     timestamps: [...timestamps],
                     rawRRIntervals: [...rawRRIntervals],
                     rawTimestamps: [...rawTimestamps],
+                    rawArrivals: [...rawArrivals],
                     eventMarkers: [...eventMarkers],
                     annotations: [...sessionAnnotations],
                     tags: [...sessionTags],
@@ -4604,6 +4621,7 @@ function disconnect(skipConfirm = false) {
                     calibrationSecs: sessionCalibrationSecs,
                     device: sessionDeviceInfo,
                     artifactFilter: sessionArtifactCfg,
+                    ecg: ecgSnapshot(),
                     subjectId:    currentSubjectId,
                     subjectName:  currentSubjectName,
                     protocolId:   activeProtocol?.id   ?? null,
@@ -4637,6 +4655,7 @@ function disconnect(skipConfirm = false) {
         timestamps = [];
         rawRRIntervals = [];
         rawTimestamps = [];
+        rawArrivals = [];
         _rrRun = [];
         eventMarkers = [];
 
@@ -4646,6 +4665,7 @@ function disconnect(skipConfirm = false) {
         rollingRMSSDTimes = [];
         ecgData = [];
         ecgTimestamps = [];
+        ecgAllT = []; ecgAllV = []; sessionECG = null;
 
         // fully reset SRI state:
         sriScore = 0;
@@ -4864,13 +4884,15 @@ function handleHRData(event) {
 
         // Only process and store data AFTER calibration completes
         if (!isCalibrating && calibrationStartTime && packetRR.length) {
-            const beatTimes = packetBeatTimes(packetRR, (Date.now() - calibrationStartTime) / 1000,
+            const arrivalT = (Date.now() - calibrationStartTime) / 1000;
+            const beatTimes = packetBeatTimes(packetRR, arrivalT,
                 rawTimestamps.length ? rawTimestamps[rawTimestamps.length - 1] : 0);
             packetRR.forEach((rr, k) => {
                 const timestamp = beatTimes[k];
                 // Store raw data (everything that arrives post-calibration)
                 rawRRIntervals.push(rr);
                 rawTimestamps.push(timestamp);
+                rawArrivals.push(arrivalT);
 
                 // Store cleaned data (validated intervals only, with re-anchoring)
                 const cfg = sessionArtifactCfg || liveArtifactCfg();
@@ -4911,7 +4933,7 @@ const ARTIFACT_METHODS = {
 
 // Live settings → filter configuration (live correction is always 'remove': a beat cannot wait for its successor)
 function liveArtifactCfg() {
-    const m = ARTIFACT_METHODS[appSettings.artifactMethod]?.live ? appSettings.artifactMethod : 'delta';
+    const m = ARTIFACT_METHODS[appSettings.artifactMethod]?.live ? appSettings.artifactMethod : DEFAULT_SETTINGS.artifactMethod;
     return { method: m, deltaMs: appSettings.artifactThreshold || 300, percent: appSettings.artifactPercent || 20,
              level: appSettings.artifactMedianLevel || 'medium', correction: 'remove' };
 }
@@ -5210,6 +5232,56 @@ function packetBeatTimes(rrMs, arrivalT, prevT = 0) {
     return t;
 }
 
+// Envelope alignment of the beat timeline (applied on auto-save / export; the live display uses packetBeatTimes).
+// The cumulative sum of the RR intervals is an exact beat clock (device firmware), known up to an offset. Every
+// notification arrives after its beats: arrival_k ≥ offset + cum_k. The lower envelope of (arrival − cum) over a
+// ±15 s window therefore estimates the offset to within the shortest delivery delay, removing the time each beat
+// waited in the sensor before its notification was sent (up to ~1 s with 1 Hz reporting). Notifications that are
+// only delayed raise (arrival − cum) temporarily and do not affect the envelope; beats that were never received
+// (lost notifications, lost electrode contact) raise it permanently, so the timeline is split where the envelope
+// after a point exceeds the envelope before it by more than 0.3 s. Returns null when arrivals are unknown.
+function refineBeatTimes(rr, arrivals, halfWindowS = 15) {
+    const n = rr.length;
+    if (n < 2 || !arrivals || arrivals.length !== n) return null;
+    const cum = new Float64Array(n); let acc = 0;
+    for (let k = 0; k < n; k++) { acc += (isFinite(rr[k]) && rr[k] > 0 ? rr[k] : 0) / 1000; cum[k] = acc; }
+    const d = Array.from(cum, (c, k) => arrivals[k] - c);           // ≥ true offset (+ lost time)
+    const out = new Array(n);
+    // split points: (arrival − cum) jumps up and stays up (beats missing from the stream)
+    const cuts = [0];
+    for (let k = 1; k < n; k++) {
+        if (!(d[k] - d[k - 1] > 0.3)) continue;
+        let left = Infinity, right = Infinity;
+        for (let j = k - 1; j >= cuts[cuts.length - 1] && cum[j] >= cum[k] - halfWindowS; j--) left = Math.min(left, d[j]);
+        for (let j = k; j < n && cum[j] <= cum[k] + halfWindowS; j++) right = Math.min(right, d[j]);
+        const evidence = cum[n - 1] - cum[k] >= 5;                   // a held last packet is not a loss
+        if (evidence && right - left > 0.3) cuts.push(k);
+    }
+    cuts.push(n);
+    for (let s2 = 0; s2 + 1 < cuts.length; s2++) {                  // sliding-window minimum within each segment
+        const a = cuts[s2], b = cuts[s2 + 1];
+        const dq = []; let hi = a, lo = a;
+        for (let j = a; j < b; j++) {
+            while (hi < b && cum[hi] <= cum[j] + halfWindowS) { while (dq.length && d[dq[dq.length - 1]] >= d[hi]) dq.pop(); dq.push(hi); hi++; }
+            while (cum[lo] < cum[j] - halfWindowS) lo++;
+            while (dq[0] < lo) dq.shift();
+            out[j] = d[dq[0]] + cum[j];
+        }
+    }
+    let floor = 0;                                                    // non-decreasing, never before calibration end
+    for (let k = 0; k < n; k++) { if (!(out[k] >= floor)) out[k] = floor; floor = out[k]; }
+    return out.map(v => Math.round(v * 1000) / 1000);
+}
+// Re-time the live raw and clean streams with the envelope-aligned timeline (same intervals, same filter decisions)
+function refineLiveTimestamps() {
+    const t = refineBeatTimes(rawRRIntervals, rawArrivals);
+    if (!t) return false;
+    rawTimestamps = t;
+    const c = cleanRRData(rawRRIntervals, rawTimestamps, sessionArtifactCfg || liveArtifactCfg());
+    if (c.rr.length === rrIntervals.length) timestamps = c.times;   // identical decisions → only the times change
+    return true;
+}
+
 // Validate individual RR interval in real-time (rule 1 only)
 function isValidRRInterval(rr, lastRR = null) {
     const minRR = 250;  // 240 BPM max (60000 / 250)
@@ -5241,6 +5313,22 @@ function handlePMDControlResponse(event) {
     console.log('PMD Control response:', Array.from(response).map(b => '0x' + b.toString(16).padStart(2, '0')).join(' '));
 }
 
+// ECG of the current recording (live) or of the restored session, compact for IndexedDB
+function ecgSnapshot() {
+    if (ecgAllV.length) return { fs: ECG_FS, t: Float64Array.from(ecgAllT), v: Int32Array.from(ecgAllV) };
+    return sessionECG;
+}
+// CSV of a stored ECG: time on the RR clock (s since end of calibration), raw value in µV
+function ecgCSV(ecg, name) {
+    const lines = ['# CardioTrace ECG export (Polar PMD stream)',
+        `# Session: ${String(name || '').replace(/[\r\n]+/g, ' ')}`,
+        `# Sampling rate: ${ecg.fs} Hz · samples: ${ecg.v.length}`,
+        '# Time base: seconds since the end of calibration (same clock as the RR intervals and event markers)',
+        'Time (s),ECG (uV)'];
+    for (let i = 0; i < ecg.v.length; i++) lines.push(`${ecg.t[i].toFixed(4)},${ecg.v[i]}`);
+    return lines.join('\n') + '\n';
+}
+
 // Handle ECG data
 function handleECGData(event) {
     const value = event.target.value;
@@ -5259,14 +5347,18 @@ function handleECGData(event) {
 
     // Continuous 130 Hz clock: packets arrive in bursts, so arrival time is only used to (re)sync
     const expectedStart = nowT - sampleCount / ECG_FS;
-    if (ecgClockT === null || Math.abs(ecgClockT - expectedStart) > 0.5) ecgClockT = expectedStart;
+    // Re-sync forward only (lost packets / gaps). A sensor cannot produce samples faster than real time, so a clock
+    // that is ahead only reflects a burst of queued packets: moving it back would give stored samples overlapping times.
+    if (ecgClockT === null || expectedStart - ecgClockT > 0.5) ecgClockT = expectedStart;
 
     for (let i = 0; i < sampleCount; i++) {
         const offset = dataStart + i * 3;
         let sample = data[offset] | (data[offset + 1] << 8) | (data[offset + 2] << 16);
         if (sample & 0x800000) sample |= 0xFF000000;
+        const ts = ecgClockT + i / ECG_FS;
         ecgData.push(sample);
-        ecgTimestamps.push(ecgClockT + i / ECG_FS);
+        ecgTimestamps.push(ts);
+        if (calibrationStartTime && !isCalibrating && ts >= 0) { ecgAllT.push(ts); ecgAllV.push(sample); }
     }
     ecgClockT += sampleCount / ECG_FS;
 
@@ -5351,33 +5443,35 @@ function calculateSRI(rrData = null, timeData = null) {
 }
 
 // Get SRI status and message
+// Exploratory score: neutral band names, no physiological or clinical label (not validated)
+function sriBandName(score) { return score >= 75 ? 'Band 75–100' : score >= 55 ? 'Band 55–74' : score >= 35 ? 'Band 35–54' : 'Band 0–34'; }
 function getSRIStatus(score) {
     if (score >= 75) {
         return {
             class: 'excellent',
             icon: '🌟',
-            text: 'Excellent Recovery - Optimal autonomic balance',
+            text: `SRI ${score} · ${sriBandName(score)} — exploratory composite score, not a validated measure of stress or recovery`,
             color: '#10b981'
         };
     } else if (score >= 55) {
         return {
             class: 'good',
             icon: '✅',
-            text: 'Good Recovery - Healthy stress response',
+            text: `SRI ${score} · ${sriBandName(score)} — exploratory composite score, not a validated measure of stress or recovery`,
             color: '#22d3ee'
         };
     } else if (score >= 35) {
         return {
             class: 'fair',
             icon: '⚠️',
-            text: 'Fair Recovery - Moderate stress detected',
+            text: `SRI ${score} · ${sriBandName(score)} — exploratory composite score, not a validated measure of stress or recovery`,
             color: '#f59e0b'
         };
     } else {
         return {
             class: 'poor',
             icon: '⚡',
-            text: 'Poor Recovery - High stress levels',
+            text: `SRI ${score} · ${sriBandName(score)} — exploratory composite score, not a validated measure of stress or recovery`,
             color: '#ef4444'
         };
     }
@@ -5438,10 +5532,10 @@ function drawSRIGauge(score) {
 
     // === LAYER 3: Segmented color bands (background) ===
     const segments = [
-        { start: 0, end: 35, color: '#ef4444', label: 'POOR' },
-        { start: 35, end: 55, color: '#f59e0b', label: 'FAIR' },
-        { start: 55, end: 75, color: '#22d3ee', label: 'GOOD' },
-        { start: 75, end: 100, color: '#10b981', label: 'EXCELLENT' }
+        { start: 0, end: 35, color: '#ef4444', label: '0–34' },
+        { start: 35, end: 55, color: '#f59e0b', label: '35–54' },
+        { start: 55, end: 75, color: '#22d3ee', label: '55–74' },
+        { start: 75, end: 100, color: '#10b981', label: '75–100' }
     ];
 
     segments.forEach(segment => {
@@ -6024,7 +6118,7 @@ function updateHRChart() {
     Plotly.update('hrChart', { x: [hx], y: [hy] }, { shapes, annotations }, [0]);
 }
 
-// ── Vagal Proxy Chart ────────────────────────────────────────────
+// ── RMSSD/SDNN ratio chart (descriptive; no autonomic interpretation) ─
 function computeVagalProxy() {
     const n = rrIntervals.length;
     if (n < 10) return { times: [], values: [] };
@@ -6077,7 +6171,7 @@ function updateVagalProxyChart() {
     }];
     const annotations = [{
         xref: 'paper', yref: 'y', x: 0.99, y: 0.5,
-        text: 'Balanced (0.5)', showarrow: false,
+        text: '0.5', showarrow: false,
         font: { size: 10, color: 'rgba(245,158,11,0.7)' },
         xanchor: 'right', yanchor: 'bottom'
     }];
@@ -6248,7 +6342,7 @@ async function generatePDFReport() {
                 if (Math.abs(d) > 50) nn50++;
             }
             rmssd = Math.sqrt(sqSum / (rrIntervals.length - 1));
-            pnn50 = (nn50 / (rrIntervals.length - 1)) * 100;
+            pnn50 = (nn50 / rrIntervals.length) * 100;          // Task Force (1996) definition
         }
 
         const hrVals = rrIntervals.map(rr => 60000 / rr);
@@ -6279,16 +6373,14 @@ async function generatePDFReport() {
         };
 
         const sriColor = sri >= 75 ? '#10b981' : sri >= 55 ? '#22d3ee' : sri >= 35 ? '#f59e0b' : '#ef4444';
-        const sriLabel = sri >= 75 ? 'Excellent' : sri >= 55 ? 'Good' : sri >= 35 ? 'Fair' : 'Poor';
+        const sriLabel = sriBandName(sri);
 
         // Table row helper
-        const row = (label, value, unit, ref, interp) => `
+        const row = (label, value, unit) => `
           <tr>
             <td class="lc">${label}</td>
             <td class="vc">${value}</td>
             <td class="uc">${unit}</td>
-            <td class="rc">${ref}</td>
-            <td class="ic">${interp}</td>
           </tr>`;
 
         // Events table rows
@@ -6313,8 +6405,6 @@ async function generatePDFReport() {
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>CardioTrace Report — ${escapeHTML(sessionName)}</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 :root{
@@ -6488,7 +6578,7 @@ ${reportOn('kpis') ? `<div class="kpi-row">
   ${appSettings.showSRI !== false ? `  <div class="kpi" style="--kpi-accent:${sriColor}">
     <div class="kpi-label">Stress Recovery Index</div>
     <div class="kpi-value" style="color:${sriColor}">${sri > 0 ? sri : '—'}</div>
-    <div class="kpi-unit">out of 100</div>
+    <div class="kpi-unit">exploratory, 0–100</div>
     ${sri > 0 ? `<div class="kpi-badge" style="background:${sriColor}">${sriLabel}</div>` : ''}
   </div>` : ''}
   <div class="kpi" style="--kpi-accent:#6366f1">
@@ -6499,7 +6589,7 @@ ${reportOn('kpis') ? `<div class="kpi-row">
   <div class="kpi" style="--kpi-accent:#ec4899">
     <div class="kpi-label">LF / HF Ratio</div>
     <div class="kpi-value">${fmt(lfhfRatio, 2)}</div>
-    <div class="kpi-unit">sympatho-vagal balance</div>
+    <div class="kpi-unit">wavelet estimate · descriptive</div>
   </div>
   <div class="kpi" style="--kpi-accent:#22d3ee">
     <div class="kpi-label">Average Heart Rate</div>
@@ -6509,37 +6599,15 @@ ${reportOn('kpis') ? `<div class="kpi-row">
 </div>` : ''}
 
 <!-- ── INTERPRETATION BANNER ─────────────────────────────────────────── -->
-${(reportOn('interpretation') && sriResult) ? (() => {
-    let bg, color, icon, headline, body;
-    if (sri >= 75) {
-        color='#10b981'; bg='rgba(16,185,129,.07)'; icon='🌟';
-        headline='Excellent Recovery — Optimal Autonomic Balance';
-        body=`Strong parasympathetic activity with RMSSD of ${fmt(rmssd)} ms and LF/HF ratio of ${fmt(lfhfRatio,2)}.
-              Autonomic regulation is well maintained. Continue current training and recovery protocols.`;
-    } else if (sri >= 55) {
-        color='#22d3ee'; bg='rgba(34,211,238,.07)'; icon='✅';
-        headline='Good Recovery — Healthy Stress Response';
-        body=`Adequate recovery capacity detected. RMSSD of ${fmt(rmssd)} ms indicates reasonable parasympathetic tone.
-              Monitor trends over consecutive days for a complete picture.`;
-    } else if (sri >= 35) {
-        color='#f59e0b'; bg='rgba(245,158,11,.07)'; icon='⚠️';
-        headline='Fair Recovery — Moderate Stress Detected';
-        body=`Reduced HRV metrics suggest elevated sympathetic activity (LF/HF: ${fmt(lfhfRatio,2)}).
-              Consider implementing recovery strategies: sleep optimisation, breathing exercises, or reduced training load.`;
-    } else {
-        color='#ef4444'; bg='rgba(239,68,68,.07)'; icon='⚡';
-        headline='Poor Recovery — High Stress Levels';
-        body=`Significant autonomic imbalance observed (RMSSD: ${fmt(rmssd)} ms, LF/HF: ${fmt(lfhfRatio,2)}).
-              Prioritise rest, hydration, and stress management. Avoid high-intensity exercise until recovery improves.`;
-    }
-    return `<div class="interp-banner" style="--interp-color:${color};--interp-bg:${bg}">
-      <div class="interp-icon">${icon}</div>
+${(reportOn('interpretation') && sriResult) ? `<div class="interp-banner" style="--interp-color:${sriColor};--interp-bg:rgba(99,102,241,.06)">
+      <div class="interp-icon">ℹ️</div>
       <div class="interp-text">
-        <strong>${headline}</strong>
-        ${body}
+        <strong>Stress Recovery Index ${sri} (${sriLabel}) — exploratory</strong>
+        The SRI is a heuristic composite of RMSSD, the wavelet LF/HF ratio and the heart-rate excursion of this recording.
+        Its components, weights and bands were chosen by the developers as a visualization aid; it has not been validated
+        against physiological, recovery or clinical outcomes and must not be used to draw clinical or training conclusions.
       </div>
-    </div>`;
-})() : ''}
+    </div>` : ''}
 
 <!-- ── CHARTS: RR + RMSSD ─────────────────────────────────────────────── -->
 ${(imgRR || imgRMSSD) ? `<div class="sec">
@@ -6579,16 +6647,16 @@ ${(imgPSD || imgPoincare || reportOn('notes')) ? `<div class="sec">
   </div>` : ''}
 </div>` : ''}
 
-<!-- ── HR + VAGAL PROXY ────────────────────────────────────────── -->
+<!-- ── HR + RMSSD/SDNN ────────────────────────────────────────── -->
 ${(imgHR || imgVagal) ? `<div class="sec">
-  <div class="sec-title"><span class="sec-title-bar"></span><span class="sec-title-text">Heart Rate & Vagal Proxy</span></div>
+  <div class="sec-title"><span class="sec-title-bar"></span><span class="sec-title-text">Heart Rate &amp; RMSSD/SDNN Ratio</span></div>
   ${imgHR ? `<div class="chart-card" style="margin-bottom:14px;">
     <div class="chart-card-label">Heart Rate over Time with Training Zones (Age ${getEffectiveAge()}, Max HR ${220-getEffectiveAge()} bpm)</div>
     <img src="${imgHR}" alt="Heart Rate chart">
   </div>` : ''}
   ${imgVagal ? `<div class="chart-card">
-    <div class="chart-card-label">Vagal Proxy (RMSSD/SDNN) — ${appSettings.rmssdWindow || 60}-s rolling window · Values &gt; 0.5 favour parasympathetic dominance</div>
-    <img src="${imgVagal}" alt="Vagal Proxy chart">
+    <div class="chart-card-label">RMSSD/SDNN ratio — ${appSettings.rmssdWindow || 60}-s rolling window · descriptive short-term to overall variability ratio, not a validated autonomic index</div>
+    <img src="${imgVagal}" alt="RMSSD/SDNN ratio chart">
   </div>` : ''}
 </div>` : ''}
 
@@ -6599,28 +6667,28 @@ ${(reportOn('sriBreakdown') && sriResult) ? `<div class="sec">
     <div class="sri-component">
       <div>
         <div class="sri-comp-label">RMSSD (35% weight)</div>
-        <div style="font-size:10px;color:var(--ink4);margin-top:4px">Parasympathetic activity</div>
+        <div style="font-size:10px;color:var(--ink4);margin-top:4px">Whole recording, capped at 100 ms</div>
       </div>
       <div class="sri-comp-value">${fmt(sriResult.components.rmssd)} ms</div>
     </div>
     <div class="sri-component">
       <div>
         <div class="sri-comp-label">LF/HF Ratio (35% weight)</div>
-        <div style="font-size:10px;color:var(--ink4);margin-top:4px">Sympatho-vagal balance</div>
+        <div style="font-size:10px;color:var(--ink4);margin-top:4px">Wavelet estimate (descriptive)</div>
       </div>
       <div class="sri-comp-value">${fmt(sriResult.components.lfhf, 2)}</div>
     </div>
     <div class="sri-component">
       <div>
-        <div class="sri-comp-label">HR Recovery (30% weight)</div>
-        <div style="font-size:10px;color:var(--ink4);margin-top:4px">Cardiovascular fitness</div>
+        <div class="sri-comp-label">HR excursion (30% weight)</div>
+        <div style="font-size:10px;color:var(--ink4);margin-top:4px">Peak-to-lowest heart-rate decrease</div>
       </div>
       <div class="sri-comp-value">${fmt(sriResult.components.hrRecovery, 1)}%</div>
     </div>
   </div>
   <div class="note">
-    SRI is a composite score (0–100) weighting RMSSD (35%), LF/HF inverse ratio (35%), and HR recovery rate (30%).
-    Scores ≥ 75 = Excellent · 55–74 = Good · 35–54 = Fair · 0–34 = Poor.
+    Exploratory composite score (0–100): RMSSD (35%), inverse-scored LF/HF (35%) and relative heart-rate excursion (30%).
+    The weights and score bands are heuristic and have not been validated; the bands (0–34, 35–54, 55–74, 75–100) carry no physiological or clinical meaning.
   </div>
 </div>` : ''}
 
@@ -6629,17 +6697,17 @@ ${reportOn('timeDomain') ? `<!-- ── TIME DOMAIN ─────────�
   <div class="sec-title"><span class="sec-title-bar"></span><span class="sec-title-text">Time Domain Analysis</span></div>
   <table class="mt">
     <thead>
-      <tr><th>Metric</th><th>Value</th><th>Unit</th><th>Reference Range</th><th>Clinical Note (if abnormal)</th></tr>
+      <tr><th>Metric</th><th>Value</th><th>Unit</th></tr>
     </thead>
     <tbody>
-      ${row('Mean RR Interval',      fmt(avgRR),      'ms',  '600–1000 ms',   'HR &lt;60 or &gt;100 bpm may affect HRV interpretation')}
-      ${row('Average Heart Rate',    fmt(avgHR, 0),   'bpm', '60–100 bpm',    'Tachycardia or bradycardia alters all HRV indices')}
-      ${row('Min HR / Max HR',       fmt(minHR,0)+' / '+fmt(maxHR,0), 'bpm', '—', 'Narrow range: autonomic rigidity; wide: good chronotropic reserve')}
-      ${row('SDNN',                  fmt(sdnn),       'ms',  '50–100 ms',     '&lt;50 ms: reduced global HRV; risk marker for CV events')}
-      ${row('RMSSD',                 fmt(rmssd),      'ms',  '20–50 ms',      '&lt;20 ms: low vagal activity; associated with increased CV risk')}
-      ${row('pNN50',                 fmt(pnn50, 1),   '%',   '&gt;5–15%',     '&lt;5%: significant reduction in parasympathetic modulation')}
-      ${row('Total RR Intervals',    rrIntervals.length, '—', '≥300 (5 min)', 'Short recordings reduce reliability of all HRV indices')}
-      ${row('Data Quality',          dquality + '%', '—',   '&gt;95%',       'Low quality: excessive artifacts removed; check sensor contact')}
+      ${row('Mean RR Interval',      fmt(avgRR),      'ms')}
+      ${row('Average Heart Rate',    fmt(avgHR, 0),   'bpm')}
+      ${row('Min HR / Max HR',       fmt(minHR,0)+' / '+fmt(maxHR,0), 'bpm')}
+      ${row('SDNN',                  fmt(sdnn),       'ms')}
+      ${row('RMSSD',                 fmt(rmssd),      'ms')}
+      ${row('pNN50',                 fmt(pnn50, 1),   '%')}
+      ${row('Total RR Intervals',    rrIntervals.length, '—')}
+      ${row('Data Quality',          dquality + '%', '—')}
     </tbody>
   </table>
 </div>` : ''}
@@ -6649,14 +6717,14 @@ ${reportOn('freqDomain') ? `<!-- ── FREQUENCY DOMAIN ───────�
   <div class="sec-title"><span class="sec-title-bar"></span><span class="sec-title-text">Frequency Domain Analysis</span></div>
   <table class="mt">
     <thead>
-      <tr><th>Band / Metric</th><th>Value</th><th>Unit</th><th>Reference Range</th><th>Clinical Note (if abnormal)</th></tr>
+      <tr><th>Band / Metric</th><th>Value</th><th>Unit</th></tr>
     </thead>
     <tbody>
-      ${row('VLF Power (0.003–0.04 Hz)', fmt(vlfPow, 1) + ' · ' + pct(vlfPow), 'ms²', '&lt;1500 ms² (5 min)', 'Reduced: HF, sepsis; elevated: sleep apnoea')}
-      ${row('LF Power (0.04–0.15 Hz)',   fmt(lfPow,  1) + ' · ' + pct(lfPow),  'ms²', '500–1500 ms²',         'Elevated: stress, hypertension; reduced: autonomic neuropathy')}
-      ${row('HF Power (0.15–0.4 Hz)',    fmt(hfPow,  1) + ' · ' + pct(hfPow),  'ms²', '200–800 ms²',          'Reduced: low vagal tone, anxiety, DM, HF; elevated: athletes')}
-      ${row('Total Power (VLF+LF+HF)',   fmt(totPow, 1),                        'ms²', '—',                    'Correlates with SDNN²; represents global variability')}
-      ${row('LF / HF Ratio',            fmt(lfhfRatio, 2),                     '—',   '1.5–2.0 (rest)',       '&gt;2.5: sympathetic dominance or stress; &lt;0.8: vagal dominance')}
+      ${row('VLF Power (0.003–0.04 Hz)', fmt(vlfPow, 1) + ' · ' + pct(vlfPow), 'ms²')}
+      ${row('LF Power (0.04–0.15 Hz)',   fmt(lfPow,  1) + ' · ' + pct(lfPow),  'ms²')}
+      ${row('HF Power (0.15–0.4 Hz)',    fmt(hfPow,  1) + ' · ' + pct(hfPow),  'ms²')}
+      ${row('Total Power (VLF+LF+HF)',   fmt(totPow, 1),                        'ms²')}
+      ${row('LF / HF Ratio',            fmt(lfhfRatio, 2),                     '—')}
     </tbody>
   </table>
 </div>` : ''}
@@ -6692,34 +6760,12 @@ ${reportOn('metadata') ? `<!-- ── SESSION METADATA ────────�
 
 ${reportOn('references') ? `<!-- ── REFERENCE RANGES ───────────────────────────────────────────────── -->
 <div class="sec">
-  <div class="sec-title"><span class="sec-title-bar"></span><span class="sec-title-text">SRI Reference Scale</span></div>
+  <div class="sec-title"><span class="sec-title-bar"></span><span class="sec-title-text">SRI score bands (exploratory)</span></div>
   <table class="mt">
-    <thead><tr><th>Score Range</th><th>Category</th><th>Autonomic Profile</th><th>Recommended Action</th></tr></thead>
+    <thead><tr><th>Score band</th><th>Meaning</th></tr></thead>
     <tbody>
-      <tr style="background:rgba(16,185,129,.06)">
-        <td class="vc" style="color:#10b981">75–100</td>
-        <td style="font-weight:600;color:#10b981">Excellent Recovery</td>
-        <td>Optimal parasympathetic activity, strong vagal tone</td>
-        <td>Maintain current protocols; suitable for high-intensity work</td>
-      </tr>
-      <tr style="background:rgba(34,211,238,.06)">
-        <td class="vc" style="color:#22d3ee">55–74</td>
-        <td style="font-weight:600;color:#22d3ee">Good Recovery</td>
-        <td>Healthy autonomic balance, adequate recovery capacity</td>
-        <td>Monitor trends; moderate training load is appropriate</td>
-      </tr>
-      <tr style="background:rgba(245,158,11,.06)">
-        <td class="vc" style="color:#f59e0b">35–54</td>
-        <td style="font-weight:600;color:#f59e0b">Fair Recovery</td>
-        <td>Moderate sympathetic dominance detected</td>
-        <td>Reduce training intensity; prioritise sleep and relaxation techniques</td>
-      </tr>
-      <tr style="background:rgba(239,68,68,.06)">
-        <td class="vc" style="color:#ef4444">0–34</td>
-        <td style="font-weight:600;color:#ef4444">Poor Recovery</td>
-        <td>Significant autonomic imbalance, high allostatic load</td>
-        <td>Rest day recommended; address stress, sleep debt, or illness</td>
-      </tr>
+      <tr><td class="vc">75–100 · 55–74 · 35–54 · 0–34</td><td>Display bands of a heuristic composite score. They have not been validated against autonomic,
+        recovery or clinical outcomes and must not be interpreted as health, stress or training categories.</td></tr>
     </tbody>
   </table>
 </div>` : ''}
@@ -6729,13 +6775,11 @@ ${reportOn('references') ? `<!-- ── REFERENCE RANGES ───────�
 <!-- ── FOOTER ─────────────────────────────────────────────────────────── -->
 <div class="rf">
   <strong>References:</strong>
-  Task Force of the ESC/NASPE (1996) <em>Eur Heart J</em> 17:354–381 ·
-  Cole CR et al. (1999) <em>NEJM</em> 341:1351–1357 ·
-  Bauer A et al. (2006) <em>Lancet</em> 367:1674–1681<br>
+  Task Force of the ESC/NASPE (1996) <em>Eur Heart J</em> 17:354–381 (definitions of the time- and frequency-domain indices)<br>
   <strong>Disclaimer:</strong> This report is generated automatically by
   <a href="https://github.com/matcasti" target="_blank">CardioTrace</a> for informational and research purposes only.
-  Reference ranges are indicative; clinical interpretation requires consideration of protocol, recording duration,
-  age, sex, medication, and clinical context. This report does not substitute professional medical judgement.
+  It reports descriptive indices without reference ranges; their interpretation depends on protocol, recording duration,
+  age, sex, medication and context. LF/HF and the SRI are descriptive or exploratory. This report is not a medical document.
 </div>
 
 </div><!-- /.page -->
@@ -6771,6 +6815,7 @@ ${reportOn('references') ? `<!-- ── REFERENCE RANGES ───────�
 
 // Export data
 function exportData() {
+    if (isConnected) refineLiveTimestamps();
     if (rrIntervals.length === 0 && rawRRIntervals.length === 0) {
         notify('No data to download yet.', 'warn');
         return;
@@ -6821,6 +6866,11 @@ function exportData() {
 
     // Use robust download function
     const success = downloadFile(content, filename + fileExtension, mimeType);
+    const ecg = ecgSnapshot();
+    if (document.getElementById('ecgToggle')?.checked) {
+        if (ecg && ecg.v.length) setTimeout(() => downloadFile(ecgCSV(ecg, baseFilename), `${baseFilename}_${dateStr}_ecg.csv`.replace(/[\\/:*?"<>|]+/g, '-'), 'text/csv'), 300);
+        else notify('No ECG in this session (ECG is recorded only from Polar sensors).', 'info');
+    }
 
     if (success) {
         console.log(`Exported ${exportRR.length} RR intervals to ${filename}${fileExtension}`);
@@ -6829,6 +6879,7 @@ function exportData() {
 
 // Copy to clipboard
 async function copyToClipboard() {
+    if (isConnected) refineLiveTimestamps();
     if (rrIntervals.length === 0 && rawRRIntervals.length === 0) {
         notify('No data to copy yet.', 'warn');
         return;
@@ -7015,7 +7066,7 @@ const CHART_META = {
     poincare:     { el: 'poincareChart',     label: 'Poincaré Plot',     kind: 'scatter', color: '#a78bfa', size: 5 },
     psd:          { el: 'psdChart',          label: 'Wavelet Spectrogram', kind: 'heatmap', colorscale: 'Plasma' },
     hr:           { el: 'hrChart',           label: 'Heart Rate',        kind: 'line',    color: '#f43f5e', width: 2,   win: true,  ylab: 'hr_bpm',   upd: () => updateHRChart() },
-    vagalProxy:   { el: 'vagalProxyChart',   label: 'Vagal Proxy',       kind: 'line',    color: '#f59e0b', width: 2,   win: true,  ylab: 'rmssd_over_sdnn', yDefault: [0, 1], upd: () => updateVagalProxyChart() }
+    vagalProxy:   { el: 'vagalProxyChart',   label: 'RMSSD/SDNN Ratio',  kind: 'line',    color: '#f59e0b', width: 2,   win: true,  ylab: 'rmssd_over_sdnn', yDefault: [0, 1], upd: () => updateVagalProxyChart() }
 };
 const COLORSCALES = ['Plasma', 'Viridis', 'Inferno', 'Magma', 'Cividis', 'Turbo', 'Hot', 'Blues'];
 const WINDOW_OPTIONS = [[0, 'All'], [60, '1 min'], [120, '2 min'], [300, '5 min'], [600, '10 min'], [1800, '30 min']];
@@ -7259,7 +7310,7 @@ const REPORT_SECTIONS = [
     { id: 'spectrogram',    label: 'Wavelet spectrogram',    group: 'Plots' },
     { id: 'poincare',       label: 'Poincaré plot',          group: 'Plots' },
     { id: 'hr',             label: 'Heart rate + zones',     group: 'Plots' },
-    { id: 'vagal',          label: 'Vagal proxy plot',       group: 'Plots' },
+    { id: 'vagal',          label: 'RMSSD/SDNN ratio plot',  group: 'Plots' },
     { id: 'timeDomain',     label: 'Time-domain table',      group: 'Tables' },
     { id: 'freqDomain',     label: 'Frequency-domain table', group: 'Tables' },
     { id: 'events',         label: 'Event log',              group: 'Tables' },
@@ -7357,8 +7408,10 @@ function updateArtifactSettingsSummary() {
     const el = document.getElementById('artifactLiveSummary');
     if (el) el.textContent = `Live: ${describeArtifactCfg(liveArtifactCfg())}.` +
         (isConnected ? ' Changes apply from the next recording.' : '');
-    document.querySelectorAll('#artifactGroup .sett-chip').forEach(btn =>
-        btn.classList.toggle('active', appSettings.artifactMethod === 'delta' && parseInt(btn.dataset.val) === appSettings.artifactThreshold));
+    document.querySelectorAll('#artifactGroup .sett-chip').forEach(btn => btn.classList.toggle('active',
+        btn.dataset.method === 'percent'
+            ? appSettings.artifactMethod === 'percent' && parseInt(btn.dataset.val) === appSettings.artifactPercent
+            : appSettings.artifactMethod === 'delta' && parseInt(btn.dataset.val) === appSettings.artifactThreshold));
 }
 
 async function openArtifactPanel(target = null) {

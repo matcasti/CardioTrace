@@ -1,0 +1,114 @@
+{
+ "A": {
+  "nominal": {
+   "beats": 20046,
+   "events": 600,
+   "stored": {
+    "median_ms": 64.76776062970657,
+    "p95_ms": 115.26372866606494,
+    "max_ms": 190.52601614703235,
+    "events_with_misassigned_beats_pct": 8.5,
+    "max_misassigned_beats_per_event": 1
+   },
+   "live": {
+    "median_ms": 332.21887983847864,
+    "p95_ms": 788.5192681703188,
+    "max_ms": 1062.8873844304962,
+    "events_with_misassigned_beats_pct": 50.5,
+    "max_misassigned_beats_per_event": 2
+   },
+   "previous": {
+    "median_ms": 551.8442879097023,
+    "p95_ms": 1000.067835126913,
+    "max_ms": 1120.5192573154363,
+    "events_with_misassigned_beats_pct": 66.83333333333333,
+    "max_misassigned_beats_per_event": 2
+   }
+  },
+  "jitter": {
+   "beats": 20046,
+   "events": 600,
+   "stored": {
+    "median_ms": 94.97382443009883,
+    "p95_ms": 186.41008941126103,
+    "max_ms": 444.2636800948776,
+    "events_with_misassigned_beats_pct": 14.666666666666666,
+    "max_misassigned_beats_per_event": 1
+   },
+   "live": {
+    "median_ms": 459.86785933151,
+    "p95_ms": 966.1940362989725,
+    "max_ms": 1835.9983852827781,
+    "events_with_misassigned_beats_pct": 65.66666666666667,
+    "max_misassigned_beats_per_event": 2
+   },
+   "previous": {
+    "median_ms": 668.1212405422627,
+    "p95_ms": 1182.6959353308553,
+    "max_ms": 2034.001908789719,
+    "events_with_misassigned_beats_pct": 79.66666666666667,
+    "max_misassigned_beats_per_event": 3
+   }
+  },
+  "bursty": {
+   "beats": 20046,
+   "events": 600,
+   "stored": {
+    "median_ms": 65.23519652614596,
+    "p95_ms": 126.77422530609306,
+    "max_ms": 627.3122211200075,
+    "events_with_misassigned_beats_pct": 11.499999999999996,
+    "max_misassigned_beats_per_event": 1
+   },
+   "live": {
+    "median_ms": 439.31068848854693,
+    "p95_ms": 2526.171574002035,
+    "max_ms": 3805.9646039563686,
+    "events_with_misassigned_beats_pct": 62.333333333333336,
+    "max_misassigned_beats_per_event": 6
+   },
+   "previous": {
+    "median_ms": 675.0009111477766,
+    "p95_ms": 2643.9995292734848,
+    "max_ms": 4031.575014889341,
+    "events_with_misassigned_beats_pct": 76.0,
+    "max_misassigned_beats_per_event": 6
+   }
+  },
+  "lossy": {
+   "beats": 19663,
+   "events": 600,
+   "stored": {
+    "median_ms": 67.43609076284685,
+    "p95_ms": 132.95689110598857,
+    "max_ms": 2275.337943447994,
+    "events_with_misassigned_beats_pct": 11.166666666666668,
+    "max_misassigned_beats_per_event": 1
+   },
+   "live": {
+    "median_ms": 334.3673230455124,
+    "p95_ms": 788.6425514700775,
+    "max_ms": 1009.4919133887288,
+    "events_with_misassigned_beats_pct": 52.333333333333336,
+    "max_misassigned_beats_per_event": 2
+   },
+   "previous": {
+    "median_ms": 548.584439347735,
+    "p95_ms": 1002.55358070778,
+    "max_ms": 1117.2374022160056,
+    "events_with_misassigned_beats_pct": 68.66666666666667,
+    "max_misassigned_beats_per_event": 2
+   }
+  }
+ },
+ "B": {
+  "beats": 400,
+  "events": 20,
+  "median_ms": 65.11572667110777,
+  "p95_ms": 119.02701797627628,
+  "max_ms": 125.55373671023062,
+  "event_marker_error_max_ms": 5.694289484381443e-08,
+  "events_with_misassigned_beats_pct": 15.0,
+  "max_misassigned_beats_per_event": 1
+ }
+}

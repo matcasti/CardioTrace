@@ -23,6 +23,7 @@ python run_tests.py                  # exit code 0 = all checks passed
 | Interface | get-started guide when empty; saved-session banner with Close (no confirmation); Open buttons in History; no "0" badge; Export select-all enables bulk actions; messages are toasts, not alert dialogs |
 | Edge cases | every artifact method on empty, 1- and 4-beat, constant, all-out-of-range, NaN / ∞ / 0 and time-mismatched series; 60 000-beat automatic correction under 1.5 s; corrupted retrospective settings; space-separated imports; re-cleaning with inconsistent raw times; deleting the open session |
 | History selection & FIT | ticked rows: download exactly those, delete only those, header box selects all; FIT files built byte by byte per the FIT protocol (little / big endian, developer fields, compressed timestamps, 0xFFFF padding, with / without session message, no HRV, truncated) |
+| Revision round 1 | ECG stored and exported with monotonic times; Task-Force pNN50; Subresource Integrity on all CDN libraries; default 20 % artifact rule; envelope alignment removes the in-sensor waiting time; SRI off by default; report without clinical claims |
 | Layout | no clipped or overflowing content on any of the five tabs at ten viewport sizes from 240 px to 3440 px |
 
 The tests use only the browser; the numerical accuracy of the HRV indices is checked separately in

@@ -4,7 +4,7 @@ Anonymized RR-interval series from a single adult volunteer wearing two Polar H1
 
 | File | Content |
 |---|---|
-| `cardiotrace.txt` | RR intervals in ms exported by CardioTrace (one value per line, 3 decimals, 1/1024 s resolution). The first 13 lines precede the start of the EliteHRV recording and are discarded for the comparison [AUTHORS: confirm the reason]; lines 14–996 are the 983 paired intervals. |
+| `cardiotrace.txt` | RR intervals in ms exported by CardioTrace (one value per line, 3 decimals, 1/1024 s resolution). The first 13 lines were recorded before the EliteHRV recording started and the last 6 after it ended, so they are discarded for the comparison; lines 14–996 are the 983 paired intervals. The offset of 13 was found by sequence matching (it minimizes the RMSE between the two series: 0.62 ms, versus ≥ 18 ms for the neighbouring offsets); time stamps were not used because the two applications run on different clocks. |
 | `elitehrv.txt` | RR intervals in ms exported by EliteHRV (integer milliseconds, one value per line, CRLF line endings), 983 values. |
 | `prep-data.R` | Aligns the two series, computes R², RMSE, MAPE, bias and 95 % limits of agreement, and writes `../figure-3.png`. |
 
