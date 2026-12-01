@@ -27,10 +27,10 @@
   {
    "Index": "pNN50",
    "Unit": "%",
-   "CardioTrace": 2.0366598778004072,
+   "CardioTrace": 2.034587995930824,
    "NeuroKit2": 2.034587995930824,
-   "Difference": 0.00207188186958307,
-   "Difference_%": 0.10183299389000787
+   "Difference": 0.0,
+   "Difference_%": 0.0
   },
   {
    "Index": "Poincare SD1",

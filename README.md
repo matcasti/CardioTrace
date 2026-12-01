@@ -65,7 +65,7 @@ The entire application is three static files — `index.html`, `style.css`, and 
 | **HRV — Geometric** | Poincaré plot with SD1 / SD2 ellipse overlay |
 | **Composite score** | Stress Recovery Index (SRI), 0–100 |
 | **HR zones** | 5 training zones derived from age-based max HR |
-| **Vagal proxy** | Rolling RMSSD / SDNN ratio |
+| **RMSSD/SDNN ratio** | Rolling short-term / overall variability ratio (descriptive; ≈ monotonic function of SD1/SD2) |
 | **Calibration** | Configurable warm-up period (default 8 s) automatically discarded |
 | **Artifact rejection** | Real-time per-beat validation + configurable max Δ threshold |
 | **Data quality** | Live percentage of accepted vs. raw intervals |
@@ -310,7 +310,7 @@ Seven Plotly charts arranged in a GridStack drag-and-resize layout:
 | `poincareChart` | Scatter plot RR(n) vs RR(n+1) with SD1/SD2 ellipse and identity line | 2 intervals |
 | `psdChart` | Morlet CWT spectrogram (heatmap); VLF/LF/HF band percentage annotations | 50 intervals |
 | `hrChart` | HR (bpm) over time with coloured training zone bands | 1 interval |
-| `vagalProxyChart` | Rolling RMSSD/SDNN ratio; 0.5 reference line | 30 s of data |
+| `vagalProxyChart` | Rolling RMSSD/SDNN ratio (descriptive); 0.5 reference line | 30 s of data |
 
 Charts with insufficient data show a placeholder icon and blurred background (`chart-blurred` class).
 
@@ -381,8 +381,8 @@ Intervals that pass validation go into `rrIntervals[]` / `timestamps[]`.
 
 | Method | Rule | Live | Retrospective |
 |---|---|---|---|
-| **Δ previous** (default) | 250–2000 ms and \|RR − previous accepted\| ≤ 150 / 300 / 500 ms, re-anchoring | ✓ | ✓ |
-| **% previous** (Malik) | \|RR − previous accepted\| ≤ 10 / 20 / 30 % of it, re-anchoring | ✓ | ✓ |
+| **Δ previous** | 250–2000 ms and \|RR − previous accepted\| ≤ 150 / 300 / 500 ms, re-anchoring | ✓ | ✓ |
+| **% previous** (default, 20 %) | \|RR − previous accepted\| ≤ 10 / 20 / 30 % of it, re-anchoring | ✓ | ✓ |
 | **Local median** (Kubios threshold levels) | \|RR − median of 11 beats\| ≤ 45 / 35 / 25 / 15 / 5 % of the median (very low … very strong); running median live, centred median retrospectively | ✓ | ✓ |
 | **Automatic — Lipponen & Tarvainen (2019)** | classifies ectopic, missed, extra and long/short beats from the dRR and mRR series with adaptive (quartile-based) thresholds; optionally iterative | — | ✓ |
 
@@ -415,7 +415,7 @@ The dual-array scheme enables:
 | Mean RR | Arithmetic mean of `rrIntervals` | 600–1000 ms |
 | RMSSD | √(Σ(RR[i]−RR[i−1])² / (N−1)) | 20–50 ms |
 | SDNN | √(Σ(RR[i]−mean)² / (N−1)) — sample SD, as in Kubios HRV and NeuroKit2 | 50–100 ms |
-| pNN50 | % of consecutive pairs differing by > 50 ms | > 5–15% |
+| pNN50 | successive differences > 50 ms ÷ number of NN intervals × 100 (Task Force 1996; NeuroKit2, Kubios) | — |
 
 The **1-minute rolling** RMSSD shown in the stat card and exported header uses only the RR intervals whose timestamps fall within the last 60 s of session time.
 
@@ -607,7 +607,7 @@ Report sections:
 - Interpretation banner (auto-generated from SRI score)
 - Signal overview charts (RR + Rolling RMSSD)
 - Frequency & geometric charts (Spectrogram + Poincaré, 3:2 grid)
-- HR + Vagal Proxy charts
+- HR + RMSSD/SDNN ratio charts
 - SRI component breakdown
 - Time domain metrics table (with reference ranges and clinical notes)
 - Frequency domain metrics table
@@ -765,7 +765,7 @@ Implementation notes: accent colours and the corner radius are CSS variables (`-
 
 ## Testing and verification
 
-* [`tests/`](tests/README.md) — 129 automated browser checks against a simulated Polar H10 (acquisition, link loss, protocols, exports, customisation, escaping, layout from 240 px to 3440 px). Run with `python tests/run_tests.py` after `npm install` in `tests/`.
+* [`tests/`](tests/README.md) — 140 automated browser checks against a simulated Polar H10 (acquisition, link loss, protocols, exports, customisation, escaping, layout from 240 px to 3440 px). Run with `python tests/run_tests.py` after `npm install` in `tests/`.
 * [`verification/`](verification/README.md) — numerical cross-check of the HRV indices against NeuroKit2 on a real recording and on synthetic series with a known LF/HF ratio.
 
 ### Changes that affect numerical output
@@ -871,3 +871,15 @@ The codebase is intentionally framework-free. When adding features, maintain thi
 ---
 
 *Made with ❤️ by [Matías Castillo-Aguilar](https://github.com/matcasti)*
+
+
+## Revision round 1 (MDPI *Technologies*, 2026-12)
+
+Changes made in response to the reviewers (see `manuscript/peer-review/round-1/`):
+
+- **Beat timing:** beats are re-timed on every auto-save / export by aligning the cumulative-RR timeline to the arrival times of the notifications (`refineBeatTimes()`, lower envelope over ±15 s, split where intervals are missing). Arrival times are stored per interval (`rawArrivals`). Median error in simulation 65 ms vs 552 ms before (`verification/timing_simulation.py`).
+- **Artifact default:** 20 % of the preceding accepted interval (`verification/artifact_sensitivity.py`: the former 300 ms default let premature beats through). Existing users keep the rule they chose.
+- **pNN50** uses the Task Force denominator (number of NN intervals); identical to NeuroKit2.
+- **ECG** from Polar sensors is stored with the session (`ecg: { fs, t, v }`) and exported as a separate CSV (*ECG file* switch; also in ZIP exports). The ECG clock only re-syncs forward, so stored sample times never overlap.
+- **SRI** is off by default, shown in neutral bands, without validation claims; the report has no reference ranges, clinical notes or recommendations; "Vagal proxy" renamed *RMSSD/SDNN ratio*.
+- **Security:** CDN libraries carry Subresource Integrity hashes; report and monitor windows no longer load web fonts from a third party, so the libraries are the only network requests.

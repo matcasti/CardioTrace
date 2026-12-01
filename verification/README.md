@@ -78,3 +78,25 @@ peaks must agree within 1 sample (NeuroKit2 truncates moved peaks to integer sam
 | synthetic #8 (12 injected artifacts) | 3 | 3 | 3 | 9 | identical | 0.75 |
 
 The long/short counts exceed the 3 injected long beats: beats next to an injected artifact can also be classified as long/short — by both implementations alike.
+
+
+## Timing of beats and event markers (`timing_simulation.py`)
+
+```bash
+python verification/timing_simulation.py   # writes verification/timing_results.json
+```
+
+Controlled simulation with known beat and event times (20 × 12-min recordings per scenario; nominal, jittered, bursty
+and lossy Bluetooth delivery). Compares three time-stamping rules, all run with the app's own functions in a browser:
+one stamp per notification (submitted version), within-notification reconstruction (live display) and envelope
+alignment (stored data). Part B runs the nominal scenario end to end through `handleHRData` and `addEventMarker`.
+
+## Sensitivity to the artifact settings (`artifact_sensitivity.py`)
+
+```bash
+python verification/artifact_sensitivity.py   # writes verification/artifact_sensitivity.json
+```
+
+Share of intervals flagged and RMSSD / SDNN error for the live rules (150, 300, 500 ms; 20 %; running median) and the
+automatic method, on the real recording, on resting series with 1 % and 3 % injected artifacts, and on artifact-free
+paced breathing with very large respiratory sinus arrhythmia (20 seeds per synthetic condition).

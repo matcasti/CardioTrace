@@ -74,7 +74,8 @@ class App:
         u = r.request.url
         if u.startswith(self.base): return r.continue_()
         for k, path in LIBS.items():
-            if k in u: return r.fulfill(path=path, content_type='text/css' if path.endswith('.css') else 'application/javascript')
+            if k in u: return r.fulfill(path=path, content_type='text/css' if path.endswith('.css') else 'application/javascript',
+                                        headers={'Access-Control-Allow-Origin': '*'})   # needed by the Subresource Integrity check
         return r.abort()
     def open(self, wait=1000):
         self.p.goto(self.base + '/index.html'); self.p.wait_for_timeout(wait); return self.p
@@ -163,8 +164,9 @@ def sri_can_be_switched_off(b, base):
     "SRI off hides every SRI element and skips its computation"
     a = App(b, base); p = a.open()
     vis = lambda sel: p.evaluate(f"(()=>{{const e=document.querySelector('{sel}');return !!e&&getComputedStyle(e).display!=='none'&&e.getBoundingClientRect().width>0}})()")
-    check(vis('.sri-container'), 'SRI panel visible by default')
-    p.click('#settingsBtn'); p.wait_for_timeout(400); p.evaluate("document.getElementById('showSRIToggle').click()"); p.evaluate("closeSettings()")
+    check(not vis('.sri-container'), 'SRI (exploratory) is off by default')
+    p.click('#settingsBtn'); p.wait_for_timeout(400); p.evaluate("document.getElementById('showSRIToggle').click()")
+    check(vis('.sri-container'), 'SRI panel shown when switched on'); p.evaluate("document.getElementById('showSRIToggle').click()"); p.evaluate("closeSettings()")
     check(not vis('.sri-container'), 'SRI panel hidden'); p.evaluate("switchTab('history')"); p.wait_for_timeout(250)
     check(not vis('#tab-history th.sri-el'), 'history SRI column hidden'); p.evaluate("switchTab('record')")
     a.connect(1500); p.evaluate("for(let i=0;i<60;i++) __ble.hr([800+Math.round(Math.random()*40)],70)"); p.wait_for_timeout(400)
@@ -218,7 +220,11 @@ def report_sections(b, base):
     h = rep(); check('<img' not in h and 'Time Domain Analysis' in h and 'Signal Overview' not in h, 'tables preset: no plots, no empty plot sections')
     p.evaluate("(()=>{const on=new Set(REPORT_PRESETS.charts()); REPORT_SECTIONS.forEach(s=>appSettings.report.sections[s.id]=on.has(s.id)); appSettings.report.sections.hr=false; appSettings.report.sections.vagal=false;})()")
     h = rep(); check(h.count('<img') == 4 and 'Time Domain Analysis' not in h, 'charts preset: only the 4 selected plots are embedded')
-    p.evaluate("REPORT_SECTIONS.forEach(s=>appSettings.report.sections[s.id]=true); appSettings.showSRI=false")
+    p.evaluate("REPORT_SECTIONS.forEach(s=>appSettings.report.sections[s.id]=true); appSettings.showSRI=true")
+    h = rep()
+    check('exploratory' in h and not any(w in h for w in ('Clinical Note', 'Excellent Recovery', 'Poor Recovery', 'Recommended Action', 'risk marker', 'Cole CR', 'Bauer A')),
+          'report: SRI labelled exploratory; no clinical notes, recovery categories or recommendations')
+    p.evaluate("appSettings.showSRI=false")
     h = rep(); check('Stress Recovery Index' not in h and 'Time Domain Analysis' in h, 'SRI off removes every SRI element'); a.close()
 
 @test
@@ -707,6 +713,40 @@ def history_selection_and_fit_import(b, base):
     p.set_input_files('#importRRFile', files=[{'name': 'cut.fit', 'mimeType': 'application/octet-stream', 'buffer': full[:len(full) * 3 // 4]}])
     p.wait_for_timeout(1200)
     check('TRUNCATED' in p.evaluate("document.getElementById('toastHost')?.innerText || ''"), 'a truncated FIT file imports its data and says it is partial')
+    check(not a.errors, f'no errors {a.errors[:1]}'); a.close()
+
+@test
+def revision_round1(b, base):
+    "Reviewer-driven changes: ECG stored and exported; Task-Force pNN50; libraries pinned with Subresource Integrity"
+    a = App(b, base); p = a.open(); a.connect(1800)
+    p.wait_for_timeout(300)
+    for k in range(20): p.evaluate(f"__ble.ecg(73,{k*73})"); p.evaluate("__ble.hr([800],70)"); p.wait_for_timeout(40)
+    n = p.evaluate("ecgAllV.length")
+    check(n >= 1000 and p.evaluate("ecgAllT.every((t,i)=>!i||t>ecgAllT[i-1]) && ecgAllT[0] >= 0"), f'ECG samples after calibration are kept for the whole recording ({n})')
+    p.evaluate("autoSaveSession()"); p.wait_for_timeout(500)
+    s = p.evaluate("loadSession(currentSessionId).then(s=>({n: s.ecg && s.ecg.v.length, fs: s.ecg && s.ecg.fs}))")
+    check(s['n'] == n and s['fs'] == 130, f'ECG stored with the session {s}')
+    p.evaluate("document.getElementById('ecgToggle').checked = true")
+    dls = []; p.on('download', lambda d: dls.append(d))
+    p.evaluate("exportData()"); p.wait_for_timeout(1500)
+    names = sorted(d.suggested_filename for d in dls)
+    ecg_file = [x for x in dls if x.suggested_filename.endswith('_ecg.csv')]
+    body = open(ecg_file[0].path()).read() if ecg_file else ''
+    check(ecg_file and 'Time (s),ECG (uV)' in body and body.count('\n') >= n + 5, f'Download with "ECG file" also saves the ECG CSV {names}')
+    m = p.evaluate("computeSessionMetrics({rrIntervals:[800,900,880,840,800]})")   # |ΔRR| = 100, 20, 40, 40 → NN50 = 1
+    check(abs(m['pnn50'] - 20.0) < 1e-9, f"pNN50 = NN50 / number of NN intervals (1/5 = 20 %) → {m['pnn50']}")
+    sri = p.evaluate("[...document.querySelectorAll('script[src^=\"https\"],link[href^=\"https\"][rel=stylesheet]')].map(e=>!!e.integrity && e.crossOrigin==='anonymous')")
+    check(len(sri) == 4 and all(sri), f'all CDN libraries carry Subresource Integrity hashes {sri}')
+    check(p.evaluate("typeof Plotly!=='undefined' && typeof JSZip!=='undefined' && typeof GridStack!=='undefined'"), 'libraries load with integrity checks enabled')
+    check(p.evaluate("liveArtifactCfg().method") == 'percent' and p.evaluate("liveArtifactCfg().percent") == 20, 'default live artifact rule: 20 % of the preceding interval')
+    r = p.evaluate("""()=>{ // beats every 0.83 s; notifications every 1 s arrive 40 ms after sending; beats wait in the sensor
+        const rr=[], arr=[]; let T=0, send=1.0; const beats=[];
+        for (let i=0;i<300;i++){ T+=0.83; beats.push(T); }
+        let k=0; while (k<beats.length){ while(k<beats.length && beats[k]<=send){ rr.push(830); arr.push(send+0.04); k++; } send+=1.0; }
+        const st = refineBeatTimes(rr, arr); const err = st.map((v,i)=>Math.abs(v-beats[i]));
+        const live = arr.map((a,i)=>Math.abs(a-beats[i]));
+        return {ref: Math.max(...err), live: Math.max(...live), mono: st.every((v,i)=>!i||v>=st[i-1])}; }""")
+    check(r['ref'] < 0.2 and r['live'] > 0.5 and r['mono'], f"envelope alignment removes the in-sensor waiting time (max error {r['ref']*1000:.0f} ms vs {r['live']*1000:.0f} ms)")
     check(not a.errors, f'no errors {a.errors[:1]}'); a.close()
 
 def main():

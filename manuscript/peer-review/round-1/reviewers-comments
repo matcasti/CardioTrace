@@ -1,0 +1,61 @@
+# Reviewer 1
+
+Novelty and contribution of the article is described too short.
+
+How is the cybersecurity of medical and personal data addressed?
+
+The "Conclusions" section is too brief and lacks numerical data.
+
+# Reviewer 2
+
+The manuscript presents CardioTrace, an open-source browser-based application for acquiring RR intervals from the Polar H10, annotating experimental events, running protocols, and exporting data. Its main claimed contribution is not novel HRV algorithms, but integration of acquisition, event annotation, data storage, and workflow management in one tool.
+
+First of all, I would like to congratulate the authors on the toolbox they present. In my view, there is a genuine gap in the available software, and the proposed solution offers several important advantages over existing tools. A major motivation for CardioTrace is to improve the temporal alignment between physiological recordings and experimental events. However, the authors acknowledge that event timing may be limited by Bluetooth latency and jitter. I think this should be clearly discussed in relation to the intended applications.
+
+The paper appears to primarily focus on validating the implemented algorithms and calculations. The extracted RR intervals closely match those obtained using another application for RR interval recording (EliteHRV), and the estimated HRV parameters are largely consistent with those calculated using the NeuroKit2 toolbox. Overall, these findings support the validity of the software provided by the authors. However, the data-integrity validation is based on a single recording from one participant using two Polar H10 devices. Although the results are reassuring, the generalizability of these findings remains limited.
+
+My specific comments are as follows.
+
+General/introduction
+
+1.    Could the authors better characterize the expected timing accuracy and clarify how RR intervals should be temporally aligned with event markers?
+2.    Please provide a reference supporting the use of the RMSSD/SDNN ratio as a proxy for vagal balance.
+3.    Is it possible to export the ECG traces recorded by the device itself, rather than only the derived RR intervals?
+4.    Although the authors appropriately describe this stress recovery index as exploratory and unvalidated, its calculation seems to be somewhat arbitrary. Please clarify the rationale for selecting these components, weights, and thresholds.
+
+Methods
+
+5.    Could the authors explain why EliteHRV was selected? I believe Kubios HRV can also directly receive RR intervals from devices such as the Polar H10 via Bluetooth. Is the export from EliteHRV including raw RR without filtering?
+6.    How was the agreement between the derived HRV features quantified in Section 2.5 (ii)? Please provide further details on the statistical approach used.
+7.    L. 269: “Four ratios (0.25, 1, 4, and 16) were tested with five noise seeds each (300 s per series), and the dependence on the mean heart rate was examined at mean intervals of 700, 850, and 1000 ms.“ How many realizations of the synthetic RR series have been generated in total?
+8.    I would recommend to start Section 2.5 (iii) with a generally understandable statement on the purpose and nature of the automated functional tests.
+9.    The authors state: “The series were aligned by discarding the leading intervals recorded before the second application started, and agreement was quantified with the coefficient of determination.” I am not entirely clear how this alignment was performed. Were timestamps used to determine how many intervals should be discarded? Please clarify the procedure.
+10.    How was the verification dataset collected and assessed? Were the recordings obtained under resting conditions, for example, in a supine position? I believe that including data collected under more varied physiological conditions, potentially involving an intervention (e.g. one of the built-in protocols), would strengthen the validation. For example, a slow-breathing protocol (which appears to be supported by the app) or a Valsalva maneuver could help assess the functionality and performance of the software across a broader range of physiological conditions. The authors would also demonstrate the application during a protocol involving transitions between conditions.
+
+Additonally, this is a validation based on a single recording from one participant using two Polar H10 devices.
+
+Results
+
+11.    Line 369: The authors state that “The largest difference, in pNN50, results from a different denominator: NeuroKit2 divides the number of successive differences larger than 50 ms by the number of intervals, whereas CardioTrace divides by the number of differences.”
+
+What is the standard way of calculation? Please clarify the rationale for this choice and consider harmonizing the definitions before comparison.
+
+Together with the differences in spectral analysis methods, this raises the question of whether NeuroKit2 is the most appropriate toolbox for comparison. Could the authors consider an alternative toolbox whose implemented algorithms are more closely aligned with those used in their software?
+
+I think, RHRV offers wavelet-based approaches for HRV analysis. However, I am not sure about that. In case there is none, I would recommend clarifying clearly.
+
+Discussion
+
+12.    L. 446: “the timing accuracy of event markers has not been quantified.” My understanding this seems crucial as one major advantage of the software is supposed to be the alignment between physiological recordings and experimental events.
+
+# Reviewer 3
+
+The platform addresses a practical gap in HRV data collection. I appreciate the open code, preservation of raw RR intervals, protocol markers and the clear software tests. The numerical comparison with NeuroKit2 is reassuring. My remaining concerns are mainly about how the system has been validated.
+
+Event timing (Sections 2.4 and 4). Event annotation is a central feature, yet timestamps rely on the browser and incoming Bluetooth notifications, and their error has not been measured. Please add a controlled test using known event times and delayed or bursty notifications, reporting typical and worst-case timing errors. This matters when relating brief exposures to physiological responses.
+
+Statistical independence (Section 3.2; Figure 3). The R² of 0.9999 and RMSE of 0.62 ms are encouraging, but 983 intervals from one person and two similar chest straps are not 983 independent validations. These results establish agreement in one demonstration, not reliability across users or recording conditions. Please make this distinction explicit and report any missed, duplicated or discarded intervals.
+
+Sensitivity to artifact rules (Section 2.3). The 300 ms default RR-change threshold could remove genuine changes as well as artifacts. A short sensitivity analysis comparing the 150, 300 and 500 ms settings, including the proportion of intervals rejected and their effect on RMSSD and SDNN, would help readers judge the impact of preprocessing.
+
+Interpretation of derived indices (Table 4). The wavelet LF/HF ratio is biased upward by 1–8% in the synthetic tests, and the optional Stress Recovery Index has not been validated. Please retain their exploratory status clearly throughout, particularly the “excellent/poor” classifications, and avoid implying established autonomic or clinical meaning.
