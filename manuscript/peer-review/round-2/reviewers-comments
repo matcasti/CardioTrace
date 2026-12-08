@@ -1,0 +1,18 @@
+# Reviewer 1
+
+Authors incorporated all my comments.
+
+# Reviewer 2
+
+[Reviewer 2 did not respond. Possibly he endorsed the paper for publication through the system's portal]
+
+# Reviewer 3
+
+Thank you for the thoughtful revision. The new timing simulations, artifact-sensitivity analyses and expanded software tests address my main concerns. I also appreciate the clearer distinction between a single-participant demonstration and wider reliability, and the cautious treatment of the exploratory indices.
+
+I have only two small suggestions:
+
+1. Figure 2 (p. 13) still says that raw ECG is not stored in history, whereas the revised Methods state that ECG is stored with sessions and can be exported. Please make these descriptions consistent.
+2. When referring to the 65 ms median timing error, please continue to specify that this was measured in a controlled Bluetooth simulation, not against a hardware trigger. The Discussion already recognizes this limitation.
+
+Overall, I am satisfied with the revisions and support publication after these minor corrections.
