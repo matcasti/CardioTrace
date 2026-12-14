@@ -10,7 +10,7 @@ The app is served from the repository root; the three CDN libraries are answered
 and navigator.bluetooth is replaced by a mock device that exposes the Heart Rate, Battery and PMD
 characteristics and lets the tests inject Heart Rate and ECG notifications, or drop the link.
 """
-import functools, http.server, json, os, socketserver, sys, threading, zipfile, traceback
+import functools, http.server, json, os, socketserver, sys, tempfile, threading, zipfile, traceback
 from playwright.sync_api import sync_playwright
 
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE)
@@ -59,7 +59,7 @@ DB_COUNT = "new Promise(res=>{const r=indexedDB.open('PolarH10Monitor');r.onsucc
 
 class App:
     """One isolated browser context per test."""
-    def __init__(self, browser, base, w=1280, h=900, settings=None):
+    def __init__(self, browser, base, w=1280, h=900, settings=None, cite=False):
         self.ctx = browser.new_context(viewport={'width': w, 'height': h}, accept_downloads=True)
         self.base = base; self.dialogs = []; self.errors = []
         self.ctx.route('**/*', self._route)
@@ -70,6 +70,8 @@ class App:
         p.add_init_script(MOCK_BLE)
         s = json.dumps({'calibrationSecs': 1, 'autosaveSecs': 10, **(settings or {})})
         p.add_init_script(f"if(!localStorage.getItem('cardioTraceSettings')) localStorage.setItem('cardioTraceSettings', '{s}');")
+        # The "How to cite" message opens at start-up and would cover the page; only the tests about it (cite=True) see it
+        if not cite: p.add_init_script("localStorage.setItem('cardioTraceCiteHidden', '1');")
     def _route(self, r):
         u = r.request.url
         if u.startswith(self.base): return r.continue_()
@@ -748,6 +750,138 @@ def revision_round1(b, base):
         return {ref: Math.max(...err), live: Math.max(...live), mono: st.every((v,i)=>!i||v>=st[i-1])}; }""")
     check(r['ref'] < 0.2 and r['live'] > 0.5 and r['mono'], f"envelope alignment removes the in-sensor waiting time (max error {r['ref']*1000:.0f} ms vs {r['live']*1000:.0f} ms)")
     check(not a.errors, f'no errors {a.errors[:1]}'); a.close()
+
+# ───────────────────────────── Citation message and second review (2026-12) ─────────────────────────────
+DOI_URL = 'https://doi.org/10.3390/technologies14120864'
+TOAST = "document.getElementById('toastHost')?.innerText || ''"
+CITE_OPEN = "document.getElementById('citePanel').classList.contains('active')"
+
+@test
+def cite_message_at_startup(b, base):
+    "The 'How to cite' message opens at start-up, copies the reference and the BibTeX, and can be switched off"
+    a = App(b, base, cite=True); a.ctx.grant_permissions(['clipboard-read', 'clipboard-write'], origin=base); p = a.open()
+    check(p.evaluate(CITE_OPEN), 'message is shown when the app opens')
+    ref = p.inner_text('#citeText')
+    check('Castillo-Aguilar' in ref and 'Technologies' in ref and '2026' in ref and '864' in ref and DOI_URL in ref,
+          'the reference has authors, journal, year, article number and DOI')
+    check(p.get_attribute('#citeDoiLink', 'href') == DOI_URL and p.get_attribute('#citeDoiLink', 'target') == '_blank', 'DOI link opens doi.org in a new tab')
+    check(p.evaluate("document.activeElement && document.activeElement.id") == 'citeDoneBtn', 'keyboard focus starts on Continue')
+    p.click('#citeCopyBtn'); p.wait_for_timeout(300)
+    check(p.evaluate("navigator.clipboard.readText()") == p.evaluate("citationText()"), 'Copy citation puts the reference on the clipboard')
+    check(p.inner_text('#citeCopyBtn').strip() == 'Copied!', 'the button confirms the copy')
+    p.click('#citeBibBtn'); p.wait_for_timeout(300)
+    bib = p.evaluate("navigator.clipboard.readText()")
+    check(bib.startswith('@article{CastilloAguilar2026CardioTrace,') and 'technologies14120864' in bib, 'Copy BibTeX puts the BibTeX entry on the clipboard')
+    p.click('#citeDoneBtn'); p.wait_for_timeout(200)
+    check(not p.evaluate(CITE_OPEN), 'Continue closes the message')
+    p.reload(); p.wait_for_timeout(1000)
+    check(p.evaluate(CITE_OPEN), 'it opens again on the next start while the box is unticked')
+    p.keyboard.press('Escape'); p.wait_for_timeout(200)
+    check(not p.evaluate(CITE_OPEN), 'Escape closes it')
+    p.click('#citeBtn'); p.wait_for_timeout(200)
+    check(p.evaluate(CITE_OPEN), 'the ❝ button in the header opens it at any time')
+    p.check('#citeHideCheck'); p.click('#citeOverlay', position={'x': 5, 'y': 5}); p.wait_for_timeout(200)
+    check(not p.evaluate(CITE_OPEN), 'clicking outside closes it')
+    p.reload(); p.wait_for_timeout(1000)
+    check(not p.evaluate(CITE_OPEN), '"Don\'t show this at start-up" is remembered')
+    p.click('#citeBtn'); p.wait_for_timeout(200)
+    check(p.evaluate(CITE_OPEN) and p.is_checked('#citeHideCheck'), 'the ❝ button still opens it, with the box ticked')
+    p.uncheck('#citeHideCheck'); p.click('#citeDoneBtn'); p.reload(); p.wait_for_timeout(1000)
+    check(p.evaluate(CITE_OPEN), 'unticking the box brings it back at start-up')
+    p.click('#citeDoneBtn'); p.wait_for_timeout(200)
+    a.connect()
+    check(p.evaluate("isConnected"), 'the app works normally after the message is closed')
+    check(not a.errors, f'no errors {a.errors[:1]}'); a.close()
+
+@test
+def cite_message_fits_every_screen(b, base):
+    "The citation message fits from 240 px phones to 3440 px monitors without cut-off text or buttons"
+    bad = []
+    for (w, h) in [(240, 500), (320, 568), (390, 844), (1280, 800), (3440, 1440)]:
+        a = App(b, base, w, h, cite=True); p = a.open(600)
+        r = p.evaluate("""()=>{ const iw = innerWidth, panel = document.getElementById('citePanel');
+            const out = [...panel.querySelectorAll('*')].filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && (r.right > iw + 1 || r.left < -1); }).length;
+            const btns = ['citeCopyBtn', 'citeBibBtn', 'citeDoneBtn', 'citeClose'].map(id => document.getElementById(id).getBoundingClientRect());
+            return { out, btnsOk: btns.every(b => b.width > 0 && b.left >= -1 && b.right <= iw + 1) }; }""")
+        if r['out'] or not r['btnsOk']: bad.append((f'{w}x{h}', r))
+        p.click('#citeDoneBtn'); p.wait_for_timeout(200)
+        if p.evaluate(CITE_OPEN): bad.append((f'{w}x{h}', 'Continue not reachable'))
+        a.close()
+    check(not bad, f'message fits and can be closed at every size {bad[:2]}')
+
+@test
+def storage_blocked_by_the_browser(b, base):
+    "With site storage blocked (strict privacy settings), the app still starts, shows the message and records"
+    a = App(b, base, cite=True)
+    a.p.add_init_script("""for (const k of ['localStorage', 'indexedDB']) {
+        try { Object.defineProperty(window, k, { get() { throw new DOMException('The operation is insecure.', 'SecurityError'); }, configurable: true }); } catch (e) {} }""")
+    p = a.open(1500)
+    check(p.evaluate("!!grid"), 'the dashboard initialises (blocked storage used to stop start-up)')
+    check(p.evaluate(CITE_OPEN), 'the citation message is shown')
+    p.check('#citeHideCheck'); p.click('#citeDoneBtn'); p.wait_for_timeout(200)
+    check(not p.evaluate(CITE_OPEN), 'closing it with the box ticked does not fail')
+    p.evaluate("setThemeMode('light')"); p.wait_for_timeout(100)
+    check(p.evaluate("getThemeMode()") == 'dark', 'changing the theme does not fail (it just is not remembered)')
+    a.connect(1800)
+    for _ in range(4): p.evaluate("__ble.hr([800],70)"); p.wait_for_timeout(80)
+    check(p.evaluate("rrIntervals.length") >= 3, 'recording works')
+    for tab in ('history', 'analyze', 'subjects', 'export', 'record'): p.evaluate(f"switchTab('{tab}')"); p.wait_for_timeout(150)
+    errs = [e for e in a.errors if 'IndexedDB' not in e and 'insecure' not in e]
+    check(not errs, f'no unexpected errors on any tab {errs[:2]}'); a.close()
+
+@test
+def settings_import_rejects_bad_files(b, base):
+    "Importing a broken or tampered settings file gives a clear message and never stores invalid values"
+    d = tempfile.mkdtemp()
+    def f(name, text):
+        path = os.path.join(d, name); open(path, 'w').write(text); return path
+    a = App(b, base); p = a.open()
+    for name, text in [('null.json', 'null'), ('array.json', '[1,2]'), ('other.json', '{"app":"Other","settings":{}}'), ('broken.json', '{"app":')]:
+        p.evaluate("document.getElementById('toastHost') && (document.getElementById('toastHost').innerHTML='')")
+        p.set_input_files('#importSettingsFile', f(name, text)); p.wait_for_timeout(500)
+        check('Could not import settings' in p.evaluate(TOAST), f'{name}: clear error message, nothing imported')
+    bad = {'app': 'CardioTrace', 'settings': {'age': 'old', 'calibrationSecs': -4, 'appearance': {'accent': 'emerald'}},
+           'theme': '<script>', 'gridLayout': 'not a layout'}
+    p.set_input_files('#importSettingsFile', f('bad.json', json.dumps(bad))); p.wait_for_timeout(1800)
+    r = p.evaluate("({theme: localStorage.getItem('theme'), grid: localStorage.getItem('cardioTraceGridLayout'), age: appSettings.age, cal: appSettings.calibrationSecs, acc: appSettings.appearance.accent})")
+    check(r['theme'] != '<script>' and r['grid'] != '"not a layout"', f'an invalid theme or layout is not stored {r}')
+    check(isinstance(r['age'], (int, float)) and 10 <= r['age'] <= 100 and r['cal'] >= 1 and r['acc'] == 'emerald',
+          f'invalid numbers fall back to defaults, valid parts are kept {r}')
+    check(p.evaluate("!!grid") and not a.errors, f'the app starts normally after the import {a.errors[:1]}'); a.close()
+
+@test
+def restored_session_event_deletion(b, base):
+    "Deleting an event of a restored session removes that event, even when the stored lists are in different orders"
+    a = App(b, base); p = a.open()
+    sid = p.evaluate("""async()=>{ const rr=[],ts=[]; for(let i=0;i<60;i++){rr.push(800);ts.push(0.8*(i+1));}
+        const A={time:5,type:'Stand',annotation:'a',label:'Stand: a'}, B={time:20,type:'Note',annotation:'b',label:'Note: b'};
+        return await saveSession({startTime:Date.now(),filename:'ev',rrIntervals:rr,timestamps:ts,rawRRIntervals:rr,rawTimestamps:ts,
+            eventMarkers:[A,B], annotations:[{...B},{...A}], tags:[], avgRR:800, rmssd:0}); }""")
+    p.evaluate(f"restoreSession({sid})"); p.wait_for_timeout(800)
+    first = p.inner_text('#annotationsList .annotation-item')
+    p.click('#annotationsList .annotation-delete'); p.wait_for_timeout(300)
+    left = p.evaluate("eventMarkers.map(e=>e.type)")
+    gone = 'Note' if 'Note' in first else 'Stand'
+    check(gone not in left and len(left) == 1, f'the deleted event ({gone}) is the one removed from the plot and exports ({left})')
+    check(p.evaluate("sessionAnnotations.length") == 1, 'the list shows one event left')
+    p.evaluate(f"restoreSession(987654321)"); p.wait_for_timeout(400)
+    check('no longer exists' in p.evaluate(TOAST), 'opening a session that was deleted elsewhere shows a message instead of failing silently')
+    check(not a.errors, f'no errors {a.errors[:1]}'); a.close()
+
+@test
+def stored_session_with_missing_fields(b, base):
+    "Sessions saved by older versions or edited by hand (missing arrays, a 0 ms value) open, export and summarise"
+    a = App(b, base); p = a.open()
+    r = p.evaluate("""async()=>{ const sid = await saveSession({startTime:Date.now(),filename:'old',rrIntervals:[0,800,810,790,805,800,812,795],eventMarkers:undefined});
+        await restoreSession(sid); await new Promise(r=>setTimeout(r,500));
+        const s = await loadSession(sid); const m = computeSessionMetrics(s);
+        let csv = ''; try { csv = storedSessionCSV({...s, timestamps: [1,2]}); } catch (e) { csv = 'ERR ' + e.message; }
+        return { hr: m.mean_hr, ok: Object.values(m).every(Number.isFinite), csv: csv.slice(0, 3), n: rrIntervals.length }; }""")
+    check(r['ok'] and r['hr'] < 100, f"metrics stay finite with a 0 ms value (mean HR {r['hr']:.0f} bpm)")
+    check(not r['csv'].startswith('ERR'), f"a session with fewer times than intervals still exports ({r['csv']})")
+    check(r['n'] >= 6, f"the session opens ({r['n']} beats)")
+    check(not a.errors, f'no errors {a.errors[:1]}'); a.close()
+
 
 def main():
     if not os.path.isdir(NM):

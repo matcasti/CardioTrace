@@ -16,6 +16,7 @@
             <h1>❤️ CardioTrace</h1>
             <p>Real-time Heart Rate Variability Analysis</p>
             <div class="header-controls">
+                <button class="icon-btn" id="citeBtn" title="How to cite CardioTrace" aria-label="How to cite CardioTrace">❝</button>
                 <button class="icon-btn" id="settingsBtn" title="Settings">⚙️</button>
                 <button class="icon-btn" id="themeToggle" title="Toggle Theme">🌓</button>
                 <button class="cinema-toggle" id="cinemaToggle">
@@ -783,6 +784,35 @@
             </div>
         </div>
         <div class="modal-overlay" id="subjectEditOverlay"></div>
+
+        <!-- How to cite — shown at start-up (until dismissed for good) and from the ❝ header button -->
+        <div class="modal-overlay" id="citeOverlay"></div>
+        <div class="modal-panel cite-panel" id="citePanel" role="dialog" aria-modal="true" aria-labelledby="citeTitle">
+            <div class="modal-header">
+                <h2 id="citeTitle">❝ How to cite CardioTrace</h2>
+                <button class="modal-close" id="citeClose" aria-label="Close">✕</button>
+            </div>
+            <div class="modal-content">
+                <div class="sri-info-section">
+                    <h3>Using CardioTrace in your research?</h3>
+                    <p>CardioTrace is free and open source. If you use it to acquire or annotate data for a publication, thesis or report, please cite the article that describes and verifies it:</p>
+                    <blockquote class="cite-ref" id="citeText"></blockquote>
+                    <div class="cite-actions">
+                        <button class="btn btn-primary" id="citeCopyBtn" type="button">Copy citation</button>
+                        <button class="btn btn-secondary" id="citeBibBtn" type="button">Copy BibTeX</button>
+                    </div>
+                    <details class="cite-bib">
+                        <summary>Show BibTeX</summary>
+                        <pre id="citeBibText"></pre>
+                    </details>
+                    <p class="cite-link">Article: <a id="citeDoiLink" href="#" target="_blank" rel="noopener"></a></p>
+                </div>
+            </div>
+            <div class="modal-actions">
+                <label class="rep-item cite-hide"><input type="checkbox" id="citeHideCheck"><span>Don't show this at start-up</span></label>
+                <button class="btn btn-primary" id="citeDoneBtn" type="button" style="flex:1;">Continue</button>
+            </div>
+        </div>
 
         <!-- Settings Modal — container-level so accessible from any tab -->
         <div class="modal-overlay" id="settingsOverlay"></div>

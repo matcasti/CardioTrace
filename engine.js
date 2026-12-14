@@ -62,6 +62,11 @@ const DEFAULT_SETTINGS = {
 };
 let appSettings = JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
 
+// localStorage access throws (SecurityError) when site storage is blocked: the app must still start
+function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+function lsSet(k, v) { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } }
+function lsRemove(k) { try { localStorage.removeItem(k); } catch (e) { /* nothing stored anyway */ } }
+
 // Merge a (possibly partial / older) saved object over the defaults, one level deep
 function clampNum(v, lo, hi, def) {
     const n = Number(v);
@@ -101,7 +106,7 @@ function mergeSettings(p) {
 
 function loadSettings() {
     try {
-        const saved = localStorage.getItem('cardioTraceSettings');
+        const saved = lsGet('cardioTraceSettings');
         if (saved) appSettings = mergeSettings(JSON.parse(saved));
     } catch(e) { /* use defaults */ }
 }
@@ -240,7 +245,7 @@ function saveGridLayout() {
 
 function resetGridLayout() {
     if (!grid) return;
-    localStorage.removeItem('cardioTraceGridLayout');
+    lsRemove('cardioTraceGridLayout');
     grid.load(DEFAULT_GRID_LAYOUT, true);
     setTimeout(resizeAllCharts, 150);
 }
@@ -261,7 +266,7 @@ function initGrid() {
         draggable: { handle: '.chart-title' }
     }, '#chartsGrid');
 
-    const saved = localStorage.getItem('cardioTraceGridLayout');
+    const saved = lsGet('cardioTraceGridLayout');
     if (saved) {
         try { grid.load(JSON.parse(saved)); } catch(e) {}
     }
@@ -509,7 +514,8 @@ async function initDB() {
 }
 
 // Theme: 'dark' | 'light' | 'auto' (follows the OS). Stored under localStorage 'theme'.
-function getThemeMode() { return localStorage.getItem('theme') || 'dark'; }
+const THEME_MODES = ['dark', 'light', 'auto'];
+function getThemeMode() { const m = lsGet('theme'); return THEME_MODES.includes(m) ? m : 'dark'; }
 function applyThemeMode(mode) {
     const eff = mode === 'auto'
         ? (window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark')
@@ -518,7 +524,7 @@ function applyThemeMode(mode) {
     else document.documentElement.removeAttribute('data-theme');
 }
 function setThemeMode(mode) {
-    localStorage.setItem('theme', mode);
+    lsSet('theme', mode);
     applyThemeMode(mode);
     updateChartThemes();
     syncCustomControls();
@@ -1117,9 +1123,9 @@ function computeSessionMetrics(session) {
     }
 
     const pnn50   = n > 1 ? (nn50 / n) * 100 : 0;          // Task Force (1996): NN50 / number of NN intervals
-    const hrVals  = rr.map(r => 60000 / r);
-    const mean_hr = hrVals.reduce((a, b) => a + b, 0) / hrVals.length;
-    const min_hr  = hrVals.reduce((a, b) => Math.min(a, b), Infinity);   // no spread: long sessions overflow the stack
+    const hrVals  = rr.filter(r => r > 0 && isFinite(r)).map(r => 60000 / r);   // a 0 ms value would give an infinite HR
+    const mean_hr = hrVals.length ? hrVals.reduce((a, b) => a + b, 0) / hrVals.length : 0;
+    const min_hr  = hrVals.length ? hrVals.reduce((a, b) => Math.min(a, b), Infinity) : 0;   // no spread: long sessions overflow the stack
     const rawN    = (session.rawRRIntervals || []).length || n;
     const dq      = rawN > 0 ? parseFloat((n / rawN * 100).toFixed(1)) : 100;
 
@@ -2415,9 +2421,16 @@ function cleanRRData(rrIntervals, timestamps, cfg = null) {
     const c = cfg || liveArtifactCfg();
     const cleaned = { rr: [], times: [] };
     const run = [];
+    rrIntervals = Array.isArray(rrIntervals) ? rrIntervals : [];
+    // Very old sessions may have no (or too few) beat times: rebuild them from the cumulative RR sum
+    const times = Array.isArray(timestamps) && timestamps.length === rrIntervals.length ? timestamps : null;
+    let acc = 0;
     for (let i = 0; i < rrIntervals.length; i++) {
+        const v = Number(rrIntervals[i]);
+        if (isFinite(v) && v > 0) acc += v / 1000;
+        const t = times && isFinite(times[i]) ? times[i] : acc;
         const ref = rrReference(cleaned.rr, c);
-        for (const b of rrFilterStep(rrIntervals[i], timestamps[i], ref, run, c)) {
+        for (const b of rrFilterStep(rrIntervals[i], t, ref, run, c)) {
             cleaned.rr.push(b.rr);
             cleaned.times.push(b.t);
         }
@@ -3038,6 +3051,7 @@ async function loadSession(id) {
 
 // Format duration
 function formatDuration(seconds) {
+    seconds = Number.isFinite(Number(seconds)) ? Math.max(0, Math.floor(Number(seconds))) : 0;
     const hours = Math.floor(seconds / 3600);
     const minutes = Math.floor((seconds % 3600) / 60);
     const secs = seconds % 60;
@@ -3449,6 +3463,7 @@ async function renderHistoryTable() {
 async function restoreSession(id) {
     try {
         const session = await loadSession(id);
+        if (!session) { notify('This session no longer exists (it may have been deleted in another tab).', 'warn'); return; }
         if (isConnected) {
             if (!confirm('Disconnect current session and load this one?')) return;
             disconnect(true); // suppress redundant confirm
@@ -3458,13 +3473,13 @@ async function restoreSession(id) {
         if (session.rawRRIntervals && session.rawRRIntervals.length > 0) {
             // Session has separate raw and cleaned data
             rawRRIntervals = [...session.rawRRIntervals];
-            rawTimestamps = [...session.rawTimestamps];
-            rrIntervals = [...session.rrIntervals];
-            timestamps = [...session.timestamps];
+            rawTimestamps = [...(session.rawTimestamps || [])];
+            rrIntervals = [...(session.rrIntervals || [])];
+            timestamps = [...(session.timestamps || [])];
         } else {
             // Old session format - treat saved data as raw, then clean
-            rawRRIntervals = [...session.rrIntervals];
-            rawTimestamps = [...session.timestamps];
+            rawRRIntervals = [...(session.rrIntervals || [])];
+            rawTimestamps = [...(session.timestamps || [])];
             const cleaned = cleanRRData(rawRRIntervals, rawTimestamps);
             rrIntervals = cleaned.rr;
             timestamps = cleaned.times;
@@ -3475,7 +3490,7 @@ async function restoreSession(id) {
         _cwtLastUpdate = 0;                   // and let the spectrogram redraw immediately
         switchTab('record');                  // show the Record tab BEFORE drawing into its charts
 
-        eventMarkers = [...session.eventMarkers];
+        eventMarkers = [...(session.eventMarkers || [])];
         sessionAnnotations = session.annotations || [];
         sessionTags = session.tags || [];
         sessionStartTime = session.startTime || session.timestamp;
@@ -3532,7 +3547,7 @@ async function restoreSession(id) {
 
         await updateHistoryBadge();
 
-        console.log(`✓ Session restored: ${session.stats.samples} samples, SRI: ${sriScore}`);
+        console.log(`✓ Session restored: ${rrIntervals.length} samples, SRI: ${sriScore}`);
     } catch (error) {
         console.error('Failed to restore session:', error);
     }
@@ -3662,7 +3677,8 @@ function parseRRFile(text, fileName = '') {
             const t = parseNumberLoose(r[0]), v = parseNumberLoose(r[1]);
             if (!isFinite(t) || !isFinite(v)) continue;
             out.rr.push(v); out.times.push(t);
-            const types = (r[2] || '').split(' | '), notes = (r[3] || '').split(' | ');
+            const types = (r[2] || '').split(' | ');
+            const notes = types.length === 1 ? [r[3] || ''] : (r[3] || '').split(' | ');
             types.forEach((type, k) => {
                 if (!type) return;
                 const annotation = notes[k] || '';
@@ -3721,7 +3737,9 @@ function parseRRFile(text, fileName = '') {
             const med = _median(fin);
             let mono = fin.length > 20;
             for (let i = 1; i < fin.length && mono; i++) if (fin[i] < fin[i - 1]) mono = false;
-            cols.push({ j, v, name: header ? header[j] || '' : '', plausible: ((med >= 250 && med <= 2000) || (med >= 0.25 && med <= 2)) && !mono });
+            // A row counter (1, 2, 3 …) is never RR, even in a file too short for the monotonic test above
+            const counter = fin.length >= 2 && fin.every((x, i) => !i || x - fin[i - 1] === 1);
+            cols.push({ j, v, name: header ? header[j] || '' : '', plausible: ((med >= 250 && med <= 2000) || (med >= 0.25 && med <= 2)) && !mono && !counter });
         }
         const named = cols.find(c => /(^|[^a-z])(rr|rri|ibi|nn|ppi|r-r|interval|beat)/i.test(c.name) && !/time|stamp|date|bpm|\bhr\b/i.test(c.name));
         const pick = named || cols.find(c => c.plausible);
@@ -3757,22 +3775,28 @@ function parseFitFile(buf) {
     const defs = {};
     const rr = [];
     let sessionStart = null, firstRecordTs = null, fileCreated = null;
-    let off = hdr;
+    let off = hdr, cut = false;
     while (off < end) {
         const h = dv.getUint8(off++);
         let local, isDef = false, hasDev = false;
         if (h & 0x80) local = (h >> 5) & 0x03;                              // compressed timestamp header (data)
         else { local = h & 0x0F; isDef = !!(h & 0x40); hasDev = !!(h & 0x20); }
         if (isDef) {
-            if (off + 5 > end) break;
+            if (off + 5 > end) { cut = true; break; }
             const le = dv.getUint8(off + 1) === 0;
             const global = dv.getUint16(off + 2, le);
             const nf = dv.getUint8(off + 4);
             off += 5;
+            if (off + nf * 3 > end) { cut = true; break; }             // definition cut off by a truncated file
             const fields = [];
             for (let i = 0; i < nf; i++, off += 3) fields.push({ num: dv.getUint8(off), size: dv.getUint8(off + 1) });
             let devBytes = 0;
-            if (hasDev) { const nd = dv.getUint8(off++); for (let i = 0; i < nd; i++, off += 3) devBytes += dv.getUint8(off + 1); }
+            if (hasDev) {
+                if (off + 1 > end) { cut = true; break; }
+                const nd = dv.getUint8(off++);
+                if (off + nd * 3 > end) { cut = true; break; }
+                for (let i = 0; i < nd; i++, off += 3) devBytes += dv.getUint8(off + 1);
+            }
             defs[local] = { le, global, fields, devBytes };
             continue;
         }
@@ -3780,7 +3804,7 @@ function parseFitFile(buf) {
         if (!d) throw new Error('corrupt FIT file (data before its definition)');
         let p = off;
         for (const f of d.fields) {
-            if (p + f.size > end) break;
+            if (p + f.size > end) { cut = true; break; }
             if (d.global === 78 && f.num === 0) {
                 for (let k = 0; k + 1 < f.size; k += 2) { const v = dv.getUint16(p + k, d.le); if (v !== 0xFFFF && v > 0) rr.push(v); }
             } else if (f.size === 4 && ((d.global === 18 && f.num === 2) || (d.global === 20 && f.num === 253) || (d.global === 0 && f.num === 4))) {
@@ -3798,7 +3822,7 @@ function parseFitFile(buf) {
     }
     if (!rr.length) throw new Error('this FIT file has no beat-to-beat (HRV) data — enable HRV / beat-to-beat logging on the device and record with a chest strap');
     return { rr, times: null, events: [], name: null, tags: [], startTime: sessionStart ?? firstRecordTs ?? fileCreated,
-             calibrationSecs: null, device: null, format: `Garmin FIT (HRV messages)${truncated ? ' — TRUNCATED file, partial data' : ''}` };
+             calibrationSecs: null, device: null, format: `Garmin FIT (HRV messages)${truncated || cut ? ' — TRUNCATED file, partial data' : ''}` };
 }
 
 // Build the stored-session record of one parsed file (pure: no globals except the active subject)
@@ -3907,7 +3931,7 @@ function renderAnnotations() {
 
     annotationsList.innerHTML = sessionAnnotations.map((ann, idx) => `
         <div class="annotation-item">
-            <span class="annotation-time">${ann.time.toFixed(1)}s</span>
+            <span class="annotation-time">${Number.isFinite(ann.time) ? ann.time.toFixed(1) : '–'}s</span>
             <span class="annotation-text">${escapeHTML(ann.type)}${ann.annotation ? ': ' + escapeHTML(ann.annotation) : ''}</span>
             <button class="annotation-delete" data-idx="${idx}">✕</button>
         </div>
@@ -3916,8 +3940,13 @@ function renderAnnotations() {
     document.querySelectorAll('.annotation-delete').forEach(btn => {
         btn.addEventListener('click', () => {
             const idx = parseInt(btn.dataset.idx);
+            const ann = sessionAnnotations[idx];
+            if (!ann) return;
             sessionAnnotations.splice(idx, 1);
-            eventMarkers.splice(idx, 1);
+            // Same object for live events; a restored session holds separate copies, so match by content
+            let j = eventMarkers.indexOf(ann);
+            if (j < 0) j = eventMarkers.findIndex(e => e && e.time === ann.time && e.type === ann.type && (e.annotation || '') === (ann.annotation || ''));
+            if (j >= 0) eventMarkers.splice(j, 1);
             renderAnnotations();
             updateRRChartWithMarkers();
             updateRollingRMSSD();
@@ -5089,6 +5118,9 @@ function lipponenFixPeaks(peaks, iterative = true) {
 // ── Retrospective cleaning of a whole raw series ──────────────────────────
 // Returns { rr, times, flagged (raw indices), counts, cfg } — the raw series itself is never modified.
 function applyArtifactCorrection(rawRR, rawTimes, cfg) {
+    // Stored values may come back as numeric strings or null from hand-edited / foreign data: work on numbers
+    rawRR = Array.from(rawRR || [], v => (typeof v === 'number' ? v : (v == null || v === '' ? NaN : Number(v))));
+    if (rawTimes) rawTimes = Array.from(rawTimes, v => (typeof v === 'number' ? v : (v == null || v === '' ? NaN : Number(v))));
     // Times must be one finite, non-decreasing value per beat; otherwise (inconsistent stored data) rebuild them
     // from the cumulative RR sum so no NaN can reach the clean series.
     let timesOk = rawTimes && rawTimes.length === rawRR.length;
@@ -5202,7 +5234,8 @@ function applyArtifactCorrection(rawRR, rawTimes, cfg) {
 // through so retrospective callers know which raw beats were kept.
 function rrFilterStep(rr, t, ref, run, cfg = null, i = -1) {
     const c = cfg || liveArtifactCfg();
-    if (rr < 250 || rr > 2000 || !isFinite(t)) { run.length = 0; return []; }
+    // typeof + range written as a positive test: NaN fails every comparison and used to slip through
+    if (typeof rr !== 'number' || !(rr >= 250 && rr <= 2000) || !isFinite(t)) { run.length = 0; return []; }
     if (ref === null || Math.abs(rr - ref) <= artifactThreshold(ref, c)) { run.length = 0; return [{ rr, t, i }]; }
     if (run.length) { const p = run[run.length - 1].rr; if (Math.abs(rr - p) > artifactThreshold(p, c)) run.length = 0; }
     run.push({ rr, t, i });
@@ -6213,7 +6246,8 @@ function rrCsvBody(rr, times, events) {
     const lines = ['Timestamp (s),RR Interval (ms),Event Type,Annotation'];
     for (let i = 0; i < rr.length; i++) {
         const es = ev.get(i) || [];
-        lines.push(`${times[i].toFixed(3)},${rr[i].toFixed(3)},${csvField(es.map(e => e.type || '').join(' | '))},${csvField(es.map(e => e.annotation || '').join(' | ').replace(/^( \| )+$/, ''))}`);
+        const t = Number.isFinite(times[i]) ? times[i].toFixed(3) : '';
+        lines.push(`${t},${Number(rr[i]).toFixed(3)},${csvField(es.map(e => e.type || '').join(' | '))},${csvField(es.map(e => e.annotation || '').join(' | ').replace(/^( \| )+$/, ''))}`);
     }
     return lines.join('\n') + '\n';
 }
@@ -7025,7 +7059,7 @@ function initCustomizationControls() {
 // ── Backup / restore ─────────────────────────────────────────────────────
 function exportSettings() {
     let grid = null;
-    try { grid = JSON.parse(localStorage.getItem('cardioTraceGridLayout') || 'null'); } catch (e) {}
+    try { grid = JSON.parse(lsGet('cardioTraceGridLayout') || 'null'); } catch (e) {}
     const payload = {
         app: 'CardioTrace', version: 1, exportedAt: new Date().toISOString(),
         theme: getThemeMode(), settings: appSettings, gridLayout: grid
@@ -7038,10 +7072,12 @@ function importSettings(file) {
     reader.onload = () => {
         try {
             const d = JSON.parse(reader.result);
-            if (d.app !== 'CardioTrace' || !d.settings) throw new Error('Not a CardioTrace settings file');
-            localStorage.setItem('cardioTraceSettings', JSON.stringify(mergeSettings(d.settings)));
-            if (d.theme) localStorage.setItem('theme', d.theme);
-            if (d.gridLayout) localStorage.setItem('cardioTraceGridLayout', JSON.stringify(d.gridLayout));
+            if (!d || typeof d !== 'object' || d.app !== 'CardioTrace' || !d.settings || typeof d.settings !== 'object')
+                throw new Error('Not a CardioTrace settings file');
+            if (!lsSet('cardioTraceSettings', JSON.stringify(mergeSettings(d.settings))))
+                throw new Error('this browser does not allow the app to store settings');
+            if (THEME_MODES.includes(d.theme)) lsSet('theme', d.theme);
+            if (Array.isArray(d.gridLayout)) lsSet('cardioTraceGridLayout', JSON.stringify(d.gridLayout));
             location.reload();                       // simplest way to re-apply everything consistently
         } catch (err) {
             notify('Could not import settings: ' + err.message, 'error');
@@ -7052,7 +7088,7 @@ function importSettings(file) {
 
 function resetAllSettings() {
     if (!confirm('Reset ALL settings, plot customisations and layout to defaults? Saved sessions are not affected.')) return;
-    ['cardioTraceSettings', 'cardioTraceGridLayout', 'theme'].forEach(k => localStorage.removeItem(k));
+    ['cardioTraceSettings', 'cardioTraceGridLayout', 'theme'].forEach(lsRemove);
     location.reload();
 }
 
@@ -7660,9 +7696,128 @@ function initHistorySelection() {
     document.getElementById('histSelClear')?.addEventListener('click', () => { historySelectedIds.clear(); renderHistoryTable(); });
 }
 
+// ══════════════════════════════════════════════════════════════════════════
+// How to cite — start-up message and ❝ header button
+// The citation is the peer-reviewed article that describes and verifies CardioTrace.
+// ══════════════════════════════════════════════════════════════════════════
+const CITATION = Object.freeze({
+    authors: 'Castillo-Aguilar, M.; Mabe-Castro, D.; Viscor, G.; Núñez-Espinosa, C.',
+    title: 'CardioTrace: An Open-Source Browser-Based Platform for Real-Time RR Interval Acquisition and Event Annotation in Public Health and Environmental Heart Rate Variability Research',
+    journal: 'Technologies',
+    year: 2026,
+    volume: 14,
+    issue: 12,
+    article: 864,
+    doi: '10.3390/technologies14120864'
+});
+const CITE_HIDE_KEY = 'cardioTraceCiteHidden';
+
+// MDPI (ACS-like) style, as printed on the article: Authors. Title. Journal Year, Volume, Article. https://doi.org/…
+function citationText() {
+    const c = CITATION;
+    return `${c.authors} ${c.title}. ${c.journal} ${c.year}, ${c.volume}, ${c.article}. https://doi.org/${c.doi}`;
+}
+
+function citationBibTeX() {
+    const c = CITATION;
+    return [
+        '@article{CastilloAguilar2026CardioTrace,',
+        "  author  = {Castillo-Aguilar, Mat{\\'i}as and Mabe-Castro, Diego and Viscor, Gin{\\'e}s and N{\\'u}{\\~n}ez-Espinosa, Cristian},",
+        '  title   = {{CardioTrace}: An Open-Source Browser-Based Platform for Real-Time {RR} Interval Acquisition and Event Annotation in Public Health and Environmental Heart Rate Variability Research},',
+        `  journal = {${c.journal}},`,
+        `  year    = {${c.year}},`,
+        `  volume  = {${c.volume}},`,
+        `  number  = {${c.issue}},`,
+        `  pages   = {${c.article}},`,
+        `  doi     = {${c.doi}},`,
+        `  url     = {https://doi.org/${c.doi}}`,
+        '}'
+    ].join('\n');
+}
+
+// localStorage can throw (blocked storage, some private modes): the panel must still work
+function citeHiddenAtStartup() { return lsGet(CITE_HIDE_KEY) === '1'; }
+function setCiteHiddenAtStartup(hidden) {        // not persisted when storage is blocked: the message shows again next time
+    if (hidden) lsSet(CITE_HIDE_KEY, '1'); else lsRemove(CITE_HIDE_KEY);
+}
+
+// Clipboard with a fallback for non-secure origins (file://, plain http) where navigator.clipboard is missing
+async function copyTextToClipboard(text) {
+    try {
+        if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(text); return true; }
+    } catch (e) { /* fall through to the legacy path */ }
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed'; ta.style.top = '-1000px'; ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+    ta.remove();
+    return ok;
+}
+
+function openCitePanel() {
+    const panel = document.getElementById('citePanel');
+    if (!panel) return;
+    document.getElementById('citeHideCheck').checked = citeHiddenAtStartup();
+    panel.classList.add('active');
+    document.getElementById('citeOverlay').classList.add('active');
+    setTimeout(() => document.getElementById('citeDoneBtn')?.focus({ preventScroll: true }), 50);
+}
+
+function closeCitePanel() {
+    const panel = document.getElementById('citePanel');
+    if (!panel || !panel.classList.contains('active')) return;
+    setCiteHiddenAtStartup(document.getElementById('citeHideCheck').checked);
+    panel.classList.remove('active');
+    document.getElementById('citeOverlay').classList.remove('active');
+}
+
+function initCitePanel() {
+    const panel = document.getElementById('citePanel');
+    if (!panel) return;
+    const c = CITATION;
+    const url = `https://doi.org/${c.doi}`;
+    // Built with text nodes only: nothing here is user-supplied, but keep it injection-proof anyway
+    const ref = document.getElementById('citeText');
+    ref.textContent = '';
+    ref.append(`${c.authors} ${c.title}. `);
+    const j = document.createElement('i'); j.textContent = c.journal; ref.append(j, ' ');
+    const y = document.createElement('b'); y.textContent = String(c.year); ref.append(y, ', ');
+    const v = document.createElement('i'); v.textContent = String(c.volume); ref.append(v, `, ${c.article}. `);
+    const a = document.createElement('a'); a.href = url; a.target = '_blank'; a.rel = 'noopener'; a.textContent = url; ref.append(a);
+    document.getElementById('citeBibText').textContent = citationBibTeX();
+    const link = document.getElementById('citeDoiLink'); link.href = url; link.textContent = url;
+
+    const flash = (btn, label, ok) => {
+        if (!btn.dataset.label) btn.dataset.label = btn.textContent;
+        btn.textContent = ok ? label : 'Copy failed';
+        clearTimeout(btn._citeTimer);
+        btn._citeTimer = setTimeout(() => { btn.textContent = btn.dataset.label; }, 2000);
+        if (!ok) notify('Could not copy automatically — select the text and copy it by hand.', 'warn');
+    };
+    document.getElementById('citeBtn')?.addEventListener('click', openCitePanel);
+    document.getElementById('citeClose').addEventListener('click', closeCitePanel);
+    document.getElementById('citeOverlay').addEventListener('click', closeCitePanel);
+    document.getElementById('citeDoneBtn').addEventListener('click', closeCitePanel);
+    document.getElementById('citeHideCheck').addEventListener('change', e => setCiteHiddenAtStartup(e.target.checked));
+    const copyBtn = document.getElementById('citeCopyBtn');
+    copyBtn.addEventListener('click', async () => flash(copyBtn, 'Copied!', await copyTextToClipboard(citationText())));
+    const bibBtn = document.getElementById('citeBibBtn');
+    bibBtn.addEventListener('click', async () => flash(bibBtn, 'Copied!', await copyTextToClipboard(citationBibTeX())));
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') closeCitePanel(); });
+}
+
+function showCiteAtStartup() {
+    if (!citeHiddenAtStartup()) openCitePanel();
+}
+
 // Initialize on page load
 (async () => {
     try {
+        initCitePanel();
         loadSettings();
         applyAppearance();
         initCustomizationControls();
@@ -7697,6 +7852,7 @@ function initHistorySelection() {
         updateProtocolChipDisplay();
         updateModesAvailability();
 
+        showCiteAtStartup();
         console.log('✓ App initialized');
     } catch (error) {
         console.error('Initialization failed:', error);

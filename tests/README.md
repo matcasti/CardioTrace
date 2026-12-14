@@ -1,6 +1,6 @@
 # Automated tests
 
-Headless-Chromium tests that drive the real application against a **simulated Polar H10**
+Headless-Chromium tests (`run_tests.py`) that drive the real application against a **simulated Polar H10**
 (`navigator.bluetooth` is replaced by a mock that can inject Heart Rate and ECG notifications, drop the link, and
 record writes to the PMD control point). No hardware and no internet connection are needed.
 
@@ -10,6 +10,23 @@ npm install                          # test-only copies of Plotly 2.27.0, GridSt
 pip install playwright && playwright install chromium
 python run_tests.py                  # exit code 0 = all checks passed
 ```
+
+**Unit and edge-case tests** (`unit_tests.mjs`) need only Node.js — no browser, no install. They load `engine.js` with a
+stand-in for the page and call the parsers, artifact filters, metrics, exports and settings code directly, with
+malformed (`NaN`, ±∞, 0, `null`, text), extreme (constant, all out of range, 300 000 beats) and random input
+(3 000 random text files and 3 000 random FIT-like files):
+
+```bash
+node tests/unit_tests.mjs            # exit code 0 = all checks passed
+```
+
+| Area (unit tests) | What is checked |
+|---|---|
+| Citation | reference text and DOI match the MDPI article; BibTeX is well formed; "Don't show at start-up" is remembered and reversible |
+| Artifact filter | invalid values never reach the clean series with any method and correction; a `NaN` first beat does not poison the reference; numeric text is read as numbers; constant, empty, 1- and 2-beat and alternating series; injected ectopic pairs are flagged; inconsistent stored times are rebuilt; 30 000 beats in under 4 s; old sessions without beat times |
+| Timing and metrics | beat times within a packet; envelope alignment with invalid intervals; metrics on 0, 1 and 300 000 beats and with a 0 ms value; hand-computed RMSSD, SDNN, pNN50; Poincaré, SRI and wavelet spectrum on constant series; 0.1 Hz goes to LF and 0.25 Hz to HF |
+| Files | one-value-per-line, seconds, decimal commas, BOM, CR / CRLF, CSV / TSV / semicolon / space tables, comments, junk lines, row counters; random text only gives positive finite values or a clear error; CardioTrace CSV round trip with quotes, commas, line breaks and ` \| ` in annotations; FIT little / big endian, padding, truncation in a definition, random bytes |
+| Settings and storage | corrupted settings fall back to valid values; unknown theme; everything keeps working when the browser blocks storage |
 
 | Area | What is checked |
 |---|---|
@@ -25,6 +42,8 @@ python run_tests.py                  # exit code 0 = all checks passed
 | History selection & FIT | ticked rows: download exactly those, delete only those, header box selects all; FIT files built byte by byte per the FIT protocol (little / big endian, developer fields, compressed timestamps, 0xFFFF padding, with / without session message, no HRV, truncated) |
 | Revision round 1 | ECG stored and exported with monotonic times; Task-Force pNN50; Subresource Integrity on all CDN libraries; default 20 % artifact rule; envelope alignment removes the in-sensor waiting time; SRI off by default; report without clinical claims |
 | Layout | no clipped or overflowing content on any of the five tabs at ten viewport sizes from 240 px to 3440 px |
+| Citation message (2026-12) | shown at start-up with the MDPI reference and DOI link; Copy citation and Copy BibTeX fill the clipboard; Continue, Escape and the background close it; "Don't show this at start-up" persists and is reversible; the ❝ button reopens it; it fits and can be closed from 240 px to 3440 px |
+| Second review (2026-12) | the app starts, shows the message and records with site storage blocked; broken or tampered settings files give a clear message and store no invalid theme or layout; deleting an event of a restored session removes that event; opening a deleted session shows a message; stored sessions with missing fields or a 0 ms value open, export and summarise |
 
 The tests use only the browser; the numerical accuracy of the HRV indices is checked separately in
 [`../verification/`](../verification/README.md).

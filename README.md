@@ -5,6 +5,29 @@
 
 ---
 
+## How to cite
+
+If you use CardioTrace in a publication, please cite:
+
+> Castillo-Aguilar, M.; Mabe-Castro, D.; Viscor, G.; Núñez-Espinosa, C. CardioTrace: An Open-Source Browser-Based Platform for Real-Time RR Interval Acquisition and Event Annotation in Public Health and Environmental Heart Rate Variability Research. *Technologies* **2026**, *14*, 864. https://doi.org/10.3390/technologies14120864
+
+```bibtex
+@article{CastilloAguilar2026CardioTrace,
+  author  = {Castillo-Aguilar, Mat{\'i}as and Mabe-Castro, David and Viscor, Gin{\'e}s and N{\'u}{\~n}ez-Espinosa, Cristian},
+  title   = {{CardioTrace}: An Open-Source Browser-Based Platform for Real-Time {RR} Interval Acquisition and Event Annotation in Public Health and Environmental Heart Rate Variability Research},
+  journal = {Technologies},
+  year    = {2026},
+  volume  = {14},
+  number  = {12},
+  pages   = {864},
+  doi     = {10.3390/technologies14120864}
+}
+```
+
+The app shows the same reference in a message at start-up (with *Copy citation* and *Copy BibTeX* buttons and a *Don't show this at start-up* box) and at any time from the ❝ button in the header.
+
+---
+
 ## Table of Contents
 
 1. [Overview](#overview)
@@ -765,7 +788,7 @@ Implementation notes: accent colours and the corner radius are CSS variables (`-
 
 ## Testing and verification
 
-* [`tests/`](tests/README.md) — 140 automated browser checks against a simulated Polar H10 (acquisition, link loss, protocols, exports, customisation, escaping, layout from 240 px to 3440 px). Run with `python tests/run_tests.py` after `npm install` in `tests/`.
+* [`tests/`](tests/README.md) — automated browser checks against a simulated Polar H10 (acquisition, link loss, protocols, exports, customisation, escaping, citation message, blocked storage, layout from 240 px to 3440 px), run with `python tests/run_tests.py` after `npm install` in `tests/`; and about 260 unit and edge-case checks of the parsers, artifact filters and metrics (malformed, extreme and random input), run with `node tests/unit_tests.mjs` (no install needed).
 * [`verification/`](verification/README.md) — numerical cross-check of the HRV indices against NeuroKit2 on a real recording and on synthetic series with a known LF/HF ratio.
 
 ### Changes that affect numerical output
@@ -782,7 +805,7 @@ These make the indices follow the standard definitions and agree with Kubios HRV
 
 ## Known Bugs & Audit Notes
 
-**Status: no known open bugs.** All 15 items from the original audit and the 21 defects of the 2026-11 maintenance review are resolved or were found not to apply to the current code. `engine.js` also passes ESLint (`no-undef`, `no-redeclare`, `no-use-before-define`, `no-unused-vars`) with no implicit globals. Fixes were verified in headless Chromium against a mocked Polar H10 (link drop, calibration, reset, bursty ECG, slow IndexedDB).
+**Status: no known open bugs.** All 15 items from the original audit, the 21 defects of the 2026-11 maintenance review and the 13 of the 2026-12 second review are resolved or were found not to apply to the current code. `engine.js` also passes ESLint (`no-undef`, `no-redeclare`, `no-use-before-define`, `no-unused-vars`) with no implicit globals. Fixes were verified in headless Chromium against a mocked Polar H10 (link drop, calibration, reset, bursty ECG, slow IndexedDB).
 
 ### Original audit
 
@@ -839,6 +862,24 @@ Eight defects were found by a full code review, reproduced in headless Chromium 
 Also changed: CSV fields are quoted as in RFC 4180 and events are attached to the nearest beat (previously an event could be written twice or dropped); the five CSV writers share one implementation; settings read from storage or an imported file are range-checked; a failed final save on disconnect is reported to the user; the Comparison view's rolling RMSSD is O(n) instead of O(n²); ZIP entries with equal names no longer overwrite each other and file names contain no `:`; protocol phases must last longer than 0 s.
 
 The History table's row checkboxes drive a selection bar: download (ZIP), re-clean or delete the ticked sessions (the session being recorded is never deleted).
+
+### Second review (2026-12)
+
+Found by a code review plus random-input testing of the parsers and filters (`tests/unit_tests.mjs`); each is covered by a test.
+
+| # | Defect | Fix |
+|---|---|---|
+| 37 | `NaN` passed the 250–2000 ms range test as the **first** beat of a recording or import, and then became the reference for every later beat | Non-numbers are rejected before the range test |
+| 38 | RR values stored as text (hand-edited JSON) were concatenated instead of added in the automatic (Lipponen) correction; `null` / empty values became 0 | Values are converted to numbers first; invalid ones become `NaN` and are rejected |
+| 39 | A truncated or corrupt Garmin FIT file could stop the import with a raw "Offset is outside the bounds of the DataView" error, losing the intervals read before the damage | Records are bounds-checked; the intervals before the damage are kept and the file is reported as truncated |
+| 40 | A 0 ms value in a stored session made the mean heart rate infinite | Heart rate only from positive intervals |
+| 41 | `formatDuration()` showed `NaNs`, negative or fractional durations | Whole seconds, invalid input shown as 0 s |
+| 42 | With site storage blocked by the browser (strict privacy settings), reading the theme or layout threw and the app stopped initialising | All `localStorage` access goes through `lsGet` / `lsSet` / `lsRemove`, which fail quietly |
+| 43 | An imported settings file could store any text as the theme or layout; a file containing `null` gave a cryptic error | Theme and layout are validated; unusable files get a clear message |
+| 44 | Deleting an event of a restored session removed the event at the same position in another list, which could be a different event | The matching event is removed |
+| 45 | An annotation containing ` \| ` was split when a CardioTrace CSV was imported back | With one event on a beat the whole annotation is kept |
+| 46 | Exporting a stored session with fewer beat times than intervals threw | Missing times are left empty |
+| 47 | Opening a session deleted in another tab failed silently; very old sessions without beat times opened empty; a short table with a 1, 2, 3 row-number column could be imported as RR in seconds | A message is shown; beat times are rebuilt from the RR sum; row counters are never taken as RR |
 
 ### Notes (not bugs)
 
