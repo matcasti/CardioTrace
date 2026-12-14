@@ -13,7 +13,7 @@ If you use CardioTrace in a publication, please cite:
 
 ```bibtex
 @article{CastilloAguilar2026CardioTrace,
-  author  = {Castillo-Aguilar, Mat{\'i}as and Mabe-Castro, David and Viscor, Gin{\'e}s and N{\'u}{\~n}ez-Espinosa, Cristian},
+  author  = {Castillo-Aguilar, Mat{\'i}as and Mabe-Castro, Diego and Viscor, Gin{\'e}s and N{\'u}{\~n}ez-Espinosa, Cristian},
   title   = {{CardioTrace}: An Open-Source Browser-Based Platform for Real-Time {RR} Interval Acquisition and Event Annotation in Public Health and Environmental Heart Rate Variability Research},
   journal = {Technologies},
   year    = {2026},
