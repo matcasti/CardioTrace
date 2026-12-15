@@ -62,9 +62,10 @@ The app shows the same reference in a message at start-up (with *Copy citation* 
 14. [Chart Layout (GridStack)](#chart-layout-gridstack)
 15. [Theming](#theming)
 16. [Key Constants & Configuration](#key-constants--configuration)
-17. [Known Bugs & Audit Notes](#known-bugs--audit-notes)
-18. [iOS / Mobile Notes](#ios--mobile-notes)
-19. [Contributing](#contributing)
+17. [Performance](#performance)
+18. [Known Bugs & Audit Notes](#known-bugs--audit-notes)
+19. [iOS / Mobile Notes](#ios--mobile-notes)
+20. [Contributing](#contributing)
 
 ---
 
@@ -115,9 +116,10 @@ The entire application is three static files — `index.html`, `style.css`, and 
 │  engine.js  ─── All application logic (BLE, math, charts, DB)   │
 │                                                                 │
 │  External CDN scripts (loaded at runtime):                      │
-│    • Plotly.js 2.27  – chart rendering                          │
+│    • Plotly.js 2.27  – chart rendering (cartesian bundle)       │
 │    • GridStack 8.4   – drag/resize layout engine                │
-│    • JSZip 3.10      – ZIP generation for bulk export           │
+│    • JSZip 3.10      – ZIP export (fetched when the page is     │
+│                        idle, or on the first ZIP export)        │
 │                                                                 │
 │  Browser APIs:                                                  │
 │    • Web Bluetooth API  – device communication                  │
@@ -648,8 +650,15 @@ Report sections:
 ## Session History & IndexedDB
 
 Database name: `PolarH10Monitor`  
-Object store: `sessions`  
-Current version: **4** (schema migrated from v3 to add SRI fields)
+Object stores: `sessions`, `ecg`, `subjects`, `protocols`  
+Current version: **7** (v7 moved the stored ECG out of the session records into `ecg`)
+
+The ECG of a session (130 Hz, Polar sensors) is kept in the `ecg` store in blocks of 65 536 samples under the key
+`[sessionId, blockIndex]`; the session record only says how much there is (`ecgInfo: { fs, n }`). Listing sessions
+(History, Analyze, Export, Subjects) therefore never reads ECG, and an auto-save rewrites only the block that received
+new samples. `loadSession(id)` re-attaches the ECG as `session.ecg = { fs, t: Float64Array, v: Int32Array }`;
+`deleteSession` / *Delete all* remove the blocks with the record. Opening the app on a version-6 database moves every
+stored ECG to the new store once, sample for sample.
 
 **Session record schema:**
 
@@ -675,7 +684,10 @@ Current version: **4** (schema migrated from v3 to add SRI fields)
   },
   sri:              number,
   sriComponents:    { rmssd, lfhf, hrRecovery },
-  peakHR:           number
+  peakHR:           number,
+  ecg:              null,            // since v7 the ECG is in the `ecg` store
+  ecgInfo:          { fs, n } | null // its sampling rate and number of samples
+  // … plus rawArrivals, calibrationSecs, device, artifactFilter, importedFrom, subject and protocol fields
 }
 ```
 
@@ -760,8 +772,10 @@ maxSamples = 650    // ~5 s at 130 Hz
 
 // IndexedDB
 DB_NAME    = 'PolarH10Monitor'
-DB_VERSION = 6
+DB_VERSION = 7
 STORE_NAME = 'sessions'
+ECG_STORE  = 'ecg'      // ECG blocks, key [sessionId, blockIndex]
+ECG_CHUNK  = 65536      // samples per block
 
 // Calibration: appSettings.calibrationSecs (default 8 s); the value used is stored per session
 sessionCalibrationSecs  // s, live recording / restored session
@@ -789,6 +803,7 @@ Implementation notes: accent colours and the corner radius are CSS variables (`-
 ## Testing and verification
 
 * [`tests/`](tests/README.md) — automated browser checks against a simulated Polar H10 (acquisition, link loss, protocols, exports, customisation, escaping, citation message, blocked storage, layout from 240 px to 3440 px), run with `python tests/run_tests.py` after `npm install` in `tests/`; and about 260 unit and edge-case checks of the parsers, artifact filters and metrics (malformed, extreme and random input), run with `node tests/unit_tests.mjs` (no install needed).
+* **Performance tests** — `node tests/perf_tests.mjs` (time budgets and linear-scaling checks for the numerical code on a 2-hour recording; no install) and `python tests/perf_browser.py` (page weight, start-up, the five tabs with 40 stored sessions with ECG, opening a session, auto-save and live updates in headless Chromium). See [Performance](#performance).
 * [`verification/`](verification/README.md) — numerical cross-check of the HRV indices against NeuroKit2 on a real recording and on synthetic series with a known LF/HF ratio.
 
 ### Changes that affect numerical output
@@ -802,6 +817,35 @@ These make the indices follow the standard definitions and agree with Kubios HRV
 | RR resampling for the wavelet transform | linear interpolation (attenuated HF; LF/HF ≈ 25 % too high on synthetic signals) | monotone cubic (PCHIP) interpolation |
 | Wavelet band powers | unit-energy power summed with a frequency step | scale-rectified power with the Torrence & Compo (1998) Eq. 24 weights, in true ms² |
 | LF/HF, band shares, SRI LF/HF component | follow from the two rows above | LF/HF now within +1 to +8 % of the true ratio on synthetic series |
+
+## Performance
+
+Measured in headless Chromium on a 2024 laptop (median of 3–5 runs; local server, so network time is not included).
+"Before" is commit `aa269f3`.
+
+| What | Before | After |
+|---|---|---|
+| Download on first visit (gzip: HTML, CSS, JS, libraries) | 1 234 KB | 561 KB |
+| Page ready (engine initialised), empty history | 383 ms | 166 ms |
+| Page ready, 30 stored sessions with ECG | 488 ms | 166 ms |
+| History / Analyze / Export / Subjects tab, 60 one-hour sessions with ECG | 1 609 / 1 305 / 2 681 / 1 294 ms | 46 / 46 / 68 / 39 ms |
+| Open a stored one-hour session | 879 ms | 147 ms |
+| History badge refresh (after every auto-save) | 665 ms | 32 ms |
+| Auto-save of a 2-hour live recording with ECG | 213 ms | 37 ms |
+| JavaScript memory after browsing every tab (60 sessions) | 1 052 MB | 80 MB |
+| Plotly redraws at start-up | 30 | 15 |
+| Live notification redrawing all seven plots (2-hour recording) | 54 ms | 49 ms |
+
+What changed:
+
+* **ECG out of the session records** (database v7, see [Session History & IndexedDB](#session-history--indexeddb)): every list used to read every stored session *with its whole ECG* — tens of megabytes per refresh, and the History badge did so after every auto-save.
+* **History badge and filters** use the store's count and the `tags` index instead of reading sessions.
+* **Plotly cartesian bundle** (the same 2.27.0 release, only the trace types the app uses: 1.25 MB instead of 3.5 MB). The Poincaré plot is drawn with SVG markers instead of WebGL: pairs equal to within 1 ms (2 ms, … if needed) are drawn once, at most 2 000 points; SD1/SD2, the CSV download and the report use every beat.
+* **JSZip** is fetched when the page is idle (or by the first ZIP export) instead of delaying start-up.
+* **One redraw per plot** when the theme and per-plot settings are applied (`Plotly.update` instead of separate `relayout` + `restyle` calls), and no redundant empty redraws after creating the plots.
+* The wavelet spectrogram finds its colour range with a typed-array sort.
+
+The numerical code was already fast (wavelet LF/HF of a 2-hour recording ≈ 12 ms, SRI on a new beat ≈ 2 ms) and is unchanged; `tests/perf_tests.mjs` guards it.
 
 ## Known Bugs & Audit Notes
 

@@ -15,7 +15,7 @@ from playwright.sync_api import sync_playwright
 
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE)
 NM = os.path.join(HERE, 'node_modules')
-LIBS = {'plotly': f'{NM}/plotly.js-dist-min/plotly.min.js', 'jszip': f'{NM}/jszip/dist/jszip.min.js',
+LIBS = {'plotly': f'{NM}/plotly.js-cartesian-dist-min/plotly-cartesian.min.js', 'jszip': f'{NM}/jszip/dist/jszip.min.js',
         'gridstack-all.js': f'{NM}/gridstack/dist/gridstack-all.js', 'gridstack.min.css': f'{NM}/gridstack/dist/gridstack.min.css'}
 
 class Quiet(http.server.SimpleHTTPRequestHandler):
@@ -737,6 +737,7 @@ def revision_round1(b, base):
     check(ecg_file and 'Time (s),ECG (uV)' in body and body.count('\n') >= n + 5, f'Download with "ECG file" also saves the ECG CSV {names}')
     m = p.evaluate("computeSessionMetrics({rrIntervals:[800,900,880,840,800]})")   # |ΔRR| = 100, 20, 40, 40 → NN50 = 1
     check(abs(m['pnn50'] - 20.0) < 1e-9, f"pNN50 = NN50 / number of NN intervals (1/5 = 20 %) → {m['pnn50']}")
+    p.evaluate("ensureJSZip()")   # JSZip is fetched after start-up (idle time) or when a ZIP export needs it
     sri = p.evaluate("[...document.querySelectorAll('script[src^=\"https\"],link[href^=\"https\"][rel=stylesheet]')].map(e=>!!e.integrity && e.crossOrigin==='anonymous')")
     check(len(sri) == 4 and all(sri), f'all CDN libraries carry Subresource Integrity hashes {sri}')
     check(p.evaluate("typeof Plotly!=='undefined' && typeof JSZip!=='undefined' && typeof GridStack!=='undefined'"), 'libraries load with integrity checks enabled')
@@ -882,6 +883,38 @@ def stored_session_with_missing_fields(b, base):
     check(r['n'] >= 6, f"the session opens ({r['n']} beats)")
     check(not a.errors, f'no errors {a.errors[:1]}'); a.close()
 
+
+@test
+def ecg_store_migration(b, base):
+    "Sessions stored by version 6 (ECG inside the session record) keep their ECG after the database upgrade"
+    a = App(b, base); p = a.p
+    p.goto(base + '/tests/README.md')                     # same origin, app not running: build a version-6 database
+    p.evaluate("""() => new Promise((res, rej) => { const r = indexedDB.open('PolarH10Monitor', 6);
+        r.onupgradeneeded = () => { const d = r.result;
+            const s = d.createObjectStore('sessions', { keyPath: 'id', autoIncrement: true });
+            s.createIndex('timestamp', 'timestamp', { unique: false }); s.createIndex('tags', 'tags', { unique: false, multiEntry: true });
+            d.createObjectStore('subjects', { keyPath: 'id', autoIncrement: true }).createIndex('name', 'name', { unique: false });
+            d.createObjectStore('protocols', { keyPath: 'id', autoIncrement: true }).createIndex('name', 'name', { unique: false }); };
+        r.onsuccess = () => { const d = r.result, tx = d.transaction('sessions', 'readwrite'), st = tx.objectStore('sessions');
+            const rr = Array.from({length: 120}, (_, i) => 800 + (i % 7) * 10), ts = rr.map((_, i) => 0.8 * (i + 1));
+            const m = 150000, t = new Float64Array(m), v = new Int32Array(m); for (let i = 0; i < m; i++) { t[i] = i / 130; v[i] = i % 977; }
+            const base = { timestamp: 1, date: '2026-01-02T10:00:00Z', startTime: Date.parse('2026-01-02T10:00:00Z'), duration: 96, rrIntervals: rr, timestamps: ts,
+                rawRRIntervals: rr, rawTimestamps: ts, eventMarkers: [], annotations: [], tags: ['old'], stats: { samples: 120 }, sri: 0 };
+            st.add({ ...base, filename: 'with-ecg', ecg: { fs: 130, t, v } }); st.add({ ...base, filename: 'no-ecg', ecg: null });
+            tx.oncomplete = () => { d.close(); res(); }; tx.onerror = () => rej(tx.error); }; })""")
+    p.goto(base + '/index.html'); p.wait_for_timeout(1500)
+    r = p.evaluate("""async () => { const all = await loadSessions(); const w = all.find(s => s.filename === 'with-ecg'), n = all.find(s => s.filename === 'no-ecg');
+        const full = await loadSession(w.id), e = full.ecg;
+        let same = e && e.v.length === 150000; for (let i = 0; same && i < e.v.length; i += 997) same = e.v[i] === i % 977 && Math.abs(e.t[i] - i / 130) < 1e-12;
+        return { version: db.version, inline: all.filter(s => s.ecg).length, info: w.ecgInfo, noInfo: n.ecgInfo, same, noEcg: (await loadSession(n.id)).ecg }; }""")
+    check(r['version'] == 7 and r['inline'] == 0, f"database upgraded to version 7, no ECG left inside session records ({r['version']}, {r['inline']})")
+    check(r['info'] == {'fs': 130, 'n': 150000} and r['noInfo'] is None, f"ECG size recorded with the session {r['info']}")
+    check(r['same'] and r['noEcg'] is None, 'the ECG read back after the upgrade is identical, sample by sample')
+    sid = p.evaluate("loadSessions().then(s => s.find(x => x.filename === 'with-ecg').id)")
+    p.evaluate(f"deleteSession({sid})")
+    left = p.evaluate("new Promise(r => { const q = db.transaction('ecg').objectStore('ecg').count(); q.onsuccess = () => r(q.result); })")
+    check(left == 0, f'deleting a session also deletes its ECG blocks ({left} left)')
+    check(not a.errors, f'no errors {a.errors[:1]}'); a.close()
 
 def main():
     if not os.path.isdir(NM):

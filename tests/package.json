@@ -5,6 +5,6 @@
   "devDependencies": {
     "gridstack": "8.4.0",
     "jszip": "3.10.1",
-    "plotly.js-dist-min": "2.27.0"
+    "plotly.js-cartesian-dist-min": "2.27.0"
   }
 }

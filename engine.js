@@ -19,6 +19,7 @@ let rollingRMSSD = [];
 let rollingRMSSDTimes = [];
 let ecgData = [];
 let ecgAllT = [], ecgAllV = []; // whole-recording ECG on the RR clock (s ≥ 0, µV), stored with the session
+let _ecgSaved = { id: null, n: 0 };   // ECG samples of record `id` already written by auto-save
 let sessionECG = null;          // { fs, t: Float64Array, v: Int32Array } of a restored session, else null
 let ecgTimestamps = [];
 let sriScore = 0;
@@ -433,8 +434,13 @@ const currentTags = document.getElementById('currentTags');
 // IndexedDB
 let db;
 const DB_NAME = 'PolarH10Monitor';
-const DB_VERSION = 6;
+const DB_VERSION = 7;
 const STORE_NAME = 'sessions';
+// ECG of each session, in blocks keyed [sessionId, blockIndex]. Kept out of 'sessions' so that listing sessions
+// (History, Analyze, Export, the History badge) never reads megabytes of ECG, and so that an auto-save only
+// rewrites the blocks that received new samples instead of the whole recording.
+const ECG_STORE = 'ecg';
+const ECG_CHUNK = 65536;          // samples per block (~8.4 min at 130 Hz)
 const SUBJECTS_STORE = 'subjects';
 
 const BUILTIN_PROTOCOLS = [
@@ -508,6 +514,25 @@ async function initDB() {
                     const protoStore = db.createObjectStore('protocols', { keyPath: 'id', autoIncrement: true });
                     protoStore.createIndex('name', 'name', { unique: false });
                 }
+            }
+
+            if (oldVersion < 7) {
+                // Move every stored ECG out of its session record into the block store (same data, same order)
+                if (!db.objectStoreNames.contains(ECG_STORE)) db.createObjectStore(ECG_STORE);
+                const tx = event.target.transaction;
+                const ecgStore = tx.objectStore(ECG_STORE);
+                tx.objectStore(STORE_NAME).openCursor().onsuccess = (e) => {
+                    const cur = e.target.result;
+                    if (!cur) return;
+                    const s = cur.value;
+                    if (s.ecg && s.ecg.v && s.ecg.v.length) {
+                        putECGBlocks(ecgStore, s.id, prepareECGBlocks(s.ecg, 0));
+                        s.ecgInfo = { fs: s.ecg.fs, n: s.ecg.v.length };
+                        s.ecg = null;
+                        cur.update(s);
+                    }
+                    cur.continue();
+                };
             }
         };
     });
@@ -1183,7 +1208,7 @@ async function getExportFilteredSessions() {
 }
 
 async function updateExportFilters() {
-    const [sessions, subjects] = await Promise.all([loadSessions(), loadSubjects()]);
+    const [tags, subjects] = await Promise.all([loadSessionTags(), loadSubjects()]);
 
     const subEl = document.getElementById('exportSubjectFilter');
     const tagEl = document.getElementById('exportTagFilter');
@@ -1196,8 +1221,7 @@ async function updateExportFilters() {
         subjects.sort((a, b) => a.name.localeCompare(b.name))
             .map(s => `<option value="${s.id}">${escapeHTML(s.name)}</option>`).join('');
 
-    const allTags = new Set();
-    sessions.forEach(s => (s.tags || []).forEach(t => allTags.add(t)));
+    const allTags = new Set(tags);
     tagEl.innerHTML = '<option value="">All Tags</option>' +
         Array.from(allTags).sort().map(t => `<option value="${escapeHTML(t)}">${escapeHTML(t)}</option>`).join('');
 
@@ -1208,7 +1232,7 @@ async function updateExportFilters() {
 // ── Tab render ────────────────────────────────────────────
 async function renderExportTab() {
     await updateExportFilters();
-    const existing = new Set((await loadSessions()).map(s => s.id));
+    const existing = new Set(await loadSessionIds());
     [...exportSelectedIds].forEach(id => { if (!existing.has(id)) exportSelectedIds.delete(id); });
 
     const filtered = await getExportFilteredSessions();
@@ -1404,6 +1428,7 @@ async function exportSelectedZip() {
     try {
         const allSessions = await loadSessions();
         const sessions    = allSessions.filter(s => exportSelectedIds.has(s.id));
+        await ensureJSZip();
         const zip         = new JSZip();
         const usedNames   = new Set();
 
@@ -1415,7 +1440,8 @@ async function exportSelectedZip() {
                 zip.file(`${base}.txt`, s.rrIntervals.map(r => r.toFixed(3)).join('\n'));
             } else {
                 zip.file(`${base}.csv`, storedSessionCSV(s));
-                if (s.ecg && s.ecg.v && s.ecg.v.length) zip.file(`${base}_ecg.csv`, ecgCSV(s.ecg, s.filename));
+                const ecg = await sessionECGOf(s);
+                if (ecg && ecg.v && ecg.v.length) zip.file(`${base}_ecg.csv`, ecgCSV(ecg, s.filename));
             }
         }
 
@@ -2309,12 +2335,10 @@ function updateChartThemes() {
         'font.color': textColor
     };
 
-    ['ecgChart','rrChart','rollingRMSSDChart','poincareChart','psdChart','hrChart','vagalProxyChart'].forEach(id => {
-        Plotly.relayout(id, updateLayout);
-    });
+    // One redraw per chart: theme colours and per-plot customisation are applied together (was 3–4 redraws each)
+    applyAllChartPrefs(updateLayout);
     // Re-render charts that have theme-sensitive annotations
     if (rrIntervals.length > 1) updatePoincareChart();
-    if (typeof applyAllChartPrefs === 'function') applyAllChartPrefs();   // theme reset grid/axis colours
 }
 
 // Calculate HR zones
@@ -2766,17 +2790,22 @@ function updateSpectrogramChart() {
     const dispTimes = dispIdx.map(i => result.times[i]);
 
     // Z matrix [n_freqs][n_disp_times] — log10 power for visual dynamic range
-    const Z = result.freqs.map((_, fi) =>
-        dispIdx.map(ti => {
-            const p = result.scalogram[fi][ti];
-            return p > 0 ? Math.log10(p) : -8;
-        })
-    );
-
-    const allZ = Z.flatMap(row => row).filter(Number.isFinite);
-    allZ.sort((a, b) => a - b);
-    const zmin = allZ[Math.floor(allZ.length * 0.05)] ?? -8;
-    const zmax = allZ[Math.floor(allZ.length * 0.95)] ?? 0;
+    // (one pass; the 5th–95th percentile colour range is read from a typed-array sort, no comparator calls)
+    const allZ = new Float64Array(result.freqs.length * dispIdx.length);
+    let nz = 0;
+    const Z = result.freqs.map((_, fi) => {
+        const row = result.scalogram[fi], out = new Array(dispIdx.length);
+        for (let j = 0; j < dispIdx.length; j++) {
+            const p = row[dispIdx[j]];
+            const z = p > 0 ? Math.log10(p) : -8;
+            out[j] = z;
+            if (Number.isFinite(z)) allZ[nz++] = z;
+        }
+        return out;
+    });
+    const zs = allZ.subarray(0, nz).sort();
+    const zmin = nz ? zs[Math.floor(nz * 0.05)] : -8;
+    const zmax = nz ? zs[Math.floor(nz * 0.95)] : 0;
 
     const annotations = [
         { xref:'paper', yref:'paper', x:0.02, y:0.12, xanchor:'left',
@@ -2908,11 +2937,53 @@ function integrateBandPower(freq, psd, fMin, fMax) {
 
 
 // Save session
+// ── ECG blocks ───────────────────────────────────────────────────────────
+// ecg = { fs, t, v } (typed or plain arrays) plus optional `from`: samples before it are already stored, so only the
+// blocks from the one containing `from` are copied and written. Copies are taken immediately (the live arrays grow).
+function prepareECGBlocks(ecg, from = 0) {
+    if (!ecg || !ecg.v || !ecg.v.length) return { fs: null, n: 0, blocks: [], last: 0 };
+    const n = ecg.v.length, last = Math.ceil(n / ECG_CHUNK), blocks = [];
+    for (let k = Math.max(0, Math.floor((from || 0) / ECG_CHUNK)); k < last; k++) {
+        const a = k * ECG_CHUNK, b = Math.min(n, a + ECG_CHUNK);
+        blocks.push({ k, value: { fs: ecg.fs, t: Float64Array.from(ecg.t.slice(a, b)), v: Int32Array.from(ecg.v.slice(a, b)) } });
+    }
+    return { fs: ecg.fs, n, blocks, last };
+}
+function putECGBlocks(store, id, prep) {
+    for (const b of prep.blocks) store.put(b.value, [id, b.k]);
+    store.delete(IDBKeyRange.bound([id, prep.last], [id, Infinity]));   // blocks left over from a longer earlier version
+}
+function joinECGBlocks(blocks) {
+    if (!blocks || !blocks.length) return null;
+    let n = 0;
+    for (const b of blocks) n += b.v.length;
+    const t = new Float64Array(n), v = new Int32Array(n);
+    let o = 0;
+    for (const b of blocks) { t.set(b.t, o); v.set(b.v, o); o += b.v.length; }
+    return { fs: blocks[0].fs, t, v };
+}
+// The stored ECG of one session, or null (sessions saved before version 7 kept it inline: those were migrated)
+async function loadECG(id) {
+    if (!db || !db.objectStoreNames.contains(ECG_STORE)) return null;
+    return new Promise((resolve, reject) => {
+        const req = db.transaction([ECG_STORE], 'readonly').objectStore(ECG_STORE)
+            .getAll(IDBKeyRange.bound([id, 0], [id, Infinity]));
+        req.onsuccess = () => resolve(joinECGBlocks(req.result));
+        req.onerror = () => reject(req.error);
+    });
+}
+async function sessionECGOf(s) {
+    if (s.ecg && s.ecg.v && s.ecg.v.length) return s.ecg;
+    return s.ecgInfo ? loadECG(s.id) : null;
+}
+
 async function saveSession(sessionData, sessionId = null) {
     if (!db) throw new Error('session storage (IndexedDB) is not available in this browser');
+    const ecg = prepareECGBlocks(sessionData.ecg, sessionData.ecg?.from || 0);
     return new Promise((resolve, reject) => {
-        const transaction = db.transaction([STORE_NAME], 'readwrite');
+        const transaction = db.transaction([STORE_NAME, ECG_STORE], 'readwrite');
         const objectStore = transaction.objectStore(STORE_NAME);
+        const ecgStore = transaction.objectStore(ECG_STORE);
 
         const session = {
             timestamp: sessionData.timestamp ?? Date.now(),
@@ -2941,7 +3012,8 @@ async function saveSession(sessionData, sessionId = null) {
             calibrationSecs: sessionData.calibrationSecs ?? null,
             device:       sessionData.device ?? null,
             artifactFilter: sessionData.artifactFilter ?? null,
-            ecg:          sessionData.ecg ?? null,
+            ecg:          null,                                       // stored in ECG_STORE
+            ecgInfo:      ecg.n ? { fs: ecg.fs, n: ecg.n } : null,
             importedFrom: sessionData.importedFrom ?? null,
             subjectId:    sessionData.subjectId    !== undefined ? sessionData.subjectId    : currentSubjectId,
             subjectName:  sessionData.subjectName  !== undefined ? sessionData.subjectName  : currentSubjectName,
@@ -2949,15 +3021,18 @@ async function saveSession(sessionData, sessionId = null) {
             protocolName: sessionData.protocolName !== undefined ? sessionData.protocolName : (activeProtocol?.name ?? null)
         };
 
+        // Resolve once the whole transaction (record + ECG blocks) is on disk
+        let savedId = sessionId;
+        transaction.oncomplete = () => resolve(savedId);
+        transaction.onerror = () => reject(transaction.error);
+        transaction.onabort = () => reject(transaction.error || new Error('session save aborted'));
         if (sessionId) {
             session.id = sessionId;
-            const updateRequest = objectStore.put(session);
-            updateRequest.onsuccess = () => resolve(sessionId);
-            updateRequest.onerror = () => reject(updateRequest.error);
+            objectStore.put(session);
+            putECGBlocks(ecgStore, sessionId, ecg);
         } else {
             const addRequest = objectStore.add(session);
-            addRequest.onsuccess = () => resolve(addRequest.result);
-            addRequest.onerror = () => reject(addRequest.error);
+            addRequest.onsuccess = () => { savedId = addRequest.result; putECGBlocks(ecgStore, savedId, ecg); };
         }
     });
 }
@@ -3003,11 +3078,11 @@ async function confirmAndDeleteSession(id) {
 // Delete session
 async function deleteSession(id) {
     return new Promise((resolve, reject) => {
-        const transaction = db.transaction([STORE_NAME], 'readwrite');
-        const objectStore = transaction.objectStore(STORE_NAME);
-        const request = objectStore.delete(id);
-        request.onsuccess = () => resolve();
-        request.onerror = () => reject(request.error);
+        const transaction = db.transaction([STORE_NAME, ECG_STORE], 'readwrite');
+        transaction.objectStore(STORE_NAME).delete(id);
+        transaction.objectStore(ECG_STORE).delete(IDBKeyRange.bound([id, 0], [id, Infinity]));
+        transaction.oncomplete = () => resolve();
+        transaction.onerror = () => reject(transaction.error);
     });
 }
 
@@ -3019,13 +3094,17 @@ async function clearAllSessions() {
         : 'Are you sure you want to delete ALL sessions? This cannot be undone.')) return;
 
     return new Promise((resolve, reject) => {
-        const transaction = db.transaction([STORE_NAME], 'readwrite');
+        const transaction = db.transaction([STORE_NAME, ECG_STORE], 'readwrite');
         const objectStore = transaction.objectStore(STORE_NAME);
+        const ecgStore = transaction.objectStore(ECG_STORE);
         if (keepId != null) {
             objectStore.delete(IDBKeyRange.upperBound(keepId, true));   // ids below the live one
             objectStore.delete(IDBKeyRange.lowerBound(keepId, true));   // and above it
+            ecgStore.delete(IDBKeyRange.upperBound([keepId], true));
+            ecgStore.delete(IDBKeyRange.lowerBound([keepId, Infinity], true));
         } else {
             objectStore.clear();
+            ecgStore.clear();
         }
         transaction.oncomplete = () => {
             if (!isConnected && shownSessionId != null) performSessionReset(false);
@@ -3038,14 +3117,37 @@ async function clearAllSessions() {
     });
 }
 
-// Load session
+// Load session (with its ECG)
 async function loadSession(id) {
-    return new Promise((resolve, reject) => {
+    const session = await new Promise((resolve, reject) => {
         const transaction = db.transaction([STORE_NAME], 'readonly');
         const objectStore = transaction.objectStore(STORE_NAME);
         const request = objectStore.get(id);
         request.onsuccess = () => resolve(request.result);
         request.onerror = () => reject(request.error);
+    });
+    if (session && session.ecgInfo && !(session.ecg && session.ecg.v)) session.ecg = await loadECG(id);
+    return session;
+}
+
+// Light queries: no session record is read (History badge, tag filters, Export selection)
+function sessionStoreRequest(fn) {
+    if (!db) return Promise.resolve(null);
+    return new Promise((resolve, reject) => {
+        const req = fn(db.transaction([STORE_NAME], 'readonly').objectStore(STORE_NAME));
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+    });
+}
+async function countSessions() { return (await sessionStoreRequest(st => st.count())) || 0; }
+async function loadSessionIds() { return (await sessionStoreRequest(st => st.getAllKeys())) || []; }
+async function loadSessionTags() {
+    if (!db) return [];
+    return new Promise((resolve, reject) => {
+        const tags = [];
+        const req = db.transaction([STORE_NAME], 'readonly').objectStore(STORE_NAME).index('tags').openKeyCursor(null, 'nextunique');
+        req.onsuccess = () => { const c = req.result; if (!c) { resolve(tags); return; } tags.push(String(c.key)); c.continue(); };
+        req.onerror = () => reject(req.error);
     });
 }
 
@@ -3090,6 +3192,9 @@ async function autoSaveSession() {
     try {
         refineLiveTimestamps();
         const { avgRR, rmssd } = recentWindowStats(sessionNowSeconds());
+        // ECG: only the blocks with samples newer than the previous auto-save of this record are written
+        const ecgN = ecgAllV.length;
+        const ecgFrom = currentSessionId != null && _ecgSaved.id === currentSessionId ? Math.min(_ecgSaved.n, ecgN) : 0;
 
         const sessionId = await saveSession({
             startTime: calibrationStartTime || sessionStartTime,
@@ -3110,7 +3215,7 @@ async function autoSaveSession() {
             calibrationSecs: sessionCalibrationSecs,
             device: sessionDeviceInfo,
             artifactFilter: sessionArtifactCfg,
-            ecg: ecgSnapshot(),
+            ecg: ecgN ? { fs: ECG_FS, t: ecgAllT, v: ecgAllV, from: ecgFrom } : ecgSnapshot(),
             subjectId:    currentSubjectId,
             subjectName:  currentSubjectName,
             protocolId:   activeProtocol?.id   ?? null,
@@ -3119,6 +3224,7 @@ async function autoSaveSession() {
 
         savedId = sessionId;
         if (gen !== _sessionGen) return;   // reset / new connection meanwhile: that record is finished
+        _ecgSaved = { id: sessionId, n: ecgN };
         _lastAutoSaveId = sessionId;
         if (!currentSessionId) {
             currentSessionId = sessionId;
@@ -3188,15 +3294,11 @@ function escapeHTML(v) {
 // Update history badge
 async function updateHistoryBadge() {
     try {
-        const sessions = await loadSessions();
-        historyBadge.textContent = sessions.length;
-        historyBadge.style.display = sessions.length ? '' : 'none';
-
-        // Update tag filter options
-        const allTags = new Set();
-        sessions.forEach(s => {
-            if (s.tags) s.tags.forEach(tag => allTags.add(tag));
-        });
+        // Runs after every auto-save: count and tag index only, no session record is read
+        const [count, tags] = await Promise.all([countSessions(), loadSessionTags()]);
+        historyBadge.textContent = count;
+        historyBadge.style.display = count ? '' : 'none';
+        const allTags = new Set(tags);
 
         // This runs after every auto-save: keep whatever filter the user has chosen
         const prevTag = tagFilter.value;
@@ -3585,6 +3687,7 @@ async function bulkDownloadSessions(opts = {}) {
     bulkDownloadBtn.textContent = '⏳ Preparing...';
 
     try {
+        await ensureJSZip();
         const zip = new JSZip();
         const usedNames = new Set();
 
@@ -3602,7 +3705,8 @@ async function bulkDownloadSessions(opts = {}) {
             } else { // csv (default)
                 content = storedSessionCSV(session);
                 ext = 'csv';
-                if (session.ecg && session.ecg.v && session.ecg.v.length) zip.file(`${baseName}_ecg.csv`, ecgCSV(session.ecg, session.filename));
+                const ecg = await sessionECGOf(session);
+                if (ecg && ecg.v && ecg.v.length) zip.file(`${baseName}_ecg.csv`, ecgCSV(ecg, session.filename));
             }
 
             zip.file(`${baseName}.${ext}`, content);
@@ -4082,7 +4186,7 @@ Plotly.newPlot('rollingRMSSDChart', [{
 
 Plotly.newPlot('poincareChart', [
     {
-        x: [], y: [], type: 'scattergl', mode: 'markers', name: 'RR Points',   // WebGL: ~10x cheaper than 1 SVG node per beat
+        x: [], y: [], type: 'scatter', mode: 'markers', name: 'RR Points',     // display copy: see poincareDisplayPoints()
         marker: { color: '#a78bfa', size: 5, opacity: 0.55 },
         hovertemplate: 'RR(n): %{x:.2f}ms<br>RR(n+1): %{y:.2f}ms<extra></extra>'
     },
@@ -4107,11 +4211,6 @@ Plotly.newPlot('psdChart', [{
     hovertemplate: 'Time: %{x:.1f}s<br>Freq: %{y:.3f} Hz<br>Log Power: %{z:.2f}<extra></extra>'
 }], spectrogramLayout, plotConfig);
 
-Plotly.update('ecgChart',          {x: [[]], y: [[]]},               {},                    [0]);
-Plotly.update('rrChart',           {x: [[]], y: [[]]},               {shapes:[],annotations:[]}, [0]);
-Plotly.update('rollingRMSSDChart', {x: [[]], y: [[]]},               {shapes:[],annotations:[]}, [0]);
-Plotly.update('poincareChart',     {x:[[],[],[]], y:[[],[],[]]},     {annotations:[]},      [0,1,2]);
-Plotly.update('psdChart',          {x: [[]], y: [[]], z: [[[]]]},    {annotations:[]},           [0]);
 
 Plotly.newPlot('hrChart', [{
     x: [], y: [], type: 'scatter', mode: 'lines', name: 'HR',
@@ -4392,7 +4491,7 @@ async function performSessionReset(showConfirm = true) {
     rollingRMSSDTimes = [];
     ecgData = [];
     ecgTimestamps = [];
-    ecgAllT = []; ecgAllV = []; sessionECG = null;
+    ecgAllT = []; ecgAllV = []; sessionECG = null; _ecgSaved = { id: null, n: 0 };
 
     sriScore = 0;
     sriComponents = { rmssd: 0, lfhf: 0, hrRecovery: 0 };
@@ -4553,7 +4652,7 @@ async function connect() {
         }, 6000);
 
         sessionArtifactCfg = liveArtifactCfg();      // fixed for this recording: one criterion per session
-        ecgAllT = []; ecgAllV = []; sessionECG = null;
+        ecgAllT = []; ecgAllV = []; sessionECG = null; _ecgSaved = { id: null, n: 0 };
         shownSessionId = null;
 
         // Start calibration period
@@ -4694,7 +4793,7 @@ function disconnect(skipConfirm = false) {
         rollingRMSSDTimes = [];
         ecgData = [];
         ecgTimestamps = [];
-        ecgAllT = []; ecgAllV = []; sessionECG = null;
+        ecgAllT = []; ecgAllV = []; sessionECG = null; _ecgSaved = { id: null, n: 0 };
 
         // fully reset SRI state:
         sriScore = 0;
@@ -6025,11 +6124,30 @@ function updateRollingRMSSD() {
 
 // Update Poincaré chart
 // Update Poincaré chart with SD1/SD2 ellipse
+// Points drawn in the Poincaré plot. Long recordings have thousands of nearly identical pairs: pairs equal to within
+// q ms are drawn once (q = 1 ms, doubled until at most maxPts remain), which looks the same at any chart size and
+// keeps one SVG node per visible point. SD1/SD2, the CSV download and the report always use every beat.
+const POINCARE_MAX_POINTS = 2000;
+function poincareDisplayPoints(rr, maxPts = POINCARE_MAX_POINTS) {
+    const n = rr.length - 1;
+    if (n < 1) return [[], []];
+    if (n <= maxPts) return [rr.slice(0, -1), rr.slice(1)];
+    for (let q = 1; ; q *= 2) {
+        const seen = new Set(), xs = [], ys = [];
+        for (let i = 0; i < n; i++) {
+            const key = Math.round(rr[i] / q) * 65536 + Math.round(rr[i + 1] / q);
+            if (seen.has(key)) continue;
+            seen.add(key); xs.push(rr[i]); ys.push(rr[i + 1]);
+            if (xs.length > maxPts) break;
+        }
+        if (xs.length <= maxPts) return [xs, ys];
+    }
+}
+
 function updatePoincareChart() {
     if (rrIntervals.length < 2) return;
     setChartPlaceholder('poincareChart', null);
-    const rrN  = rrIntervals.slice(0, -1);
-    const rrN1 = rrIntervals.slice(1);
+    const [rrN, rrN1] = poincareDisplayPoints(rrIntervals);
     const stats = computePoincareStats(rrIntervals);
 
     let ellipse = { x: [], y: [] };
@@ -7123,11 +7241,12 @@ function saveChartPref(key, patch) {
 function hexA(hex, a) { return `rgba(${hexToRgbStr(hex)}, ${a})`; }
 
 // Apply one plot's customisation to its live Plotly graph
-function applyChartPrefs(key) {
+function applyChartPrefs(key, baseLayout = null) {
     const m = CHART_META[key], gd = document.getElementById(m.el);
     if (!gd || !gd.data) return;
     const p = chartPref(key);
     const lay = {
+        ...(baseLayout || {}),
         'xaxis.showgrid': !!p.grid, 'yaxis.showgrid': !!p.grid,
         'xaxis.gridcolor': PLOT_GRID_COLOR, 'yaxis.gridcolor': PLOT_GRID_COLOR
     };
@@ -7137,20 +7256,21 @@ function applyChartPrefs(key) {
         else if (p.yMode === 'default' && m.yDefault) lay['yaxis.range'] = m.yDefault.slice();
         else                           lay['yaxis.autorange'] = true;
     }
-    Plotly.relayout(gd, lay);
+    // Plotly.update = restyle + relayout in a single redraw
     if (m.kind === 'line') {
         const st = { 'line.color': p.color, 'line.width': p.width };
         if (key === 'vagalProxy') st.fillcolor = hexA(p.color, 0.08);
-        Plotly.restyle(gd, st, [0]);
+        Plotly.update(gd, st, lay, [0]);
     } else if (m.kind === 'scatter') {
-        Plotly.restyle(gd, { 'marker.color': p.color, 'marker.size': p.size }, [0]);
-        Plotly.restyle(gd, { visible: !!p.ellipse }, [1]);
-        Plotly.restyle(gd, { visible: !!p.identity }, [2]);
+        Plotly.update(gd, { 'marker.color': p.color, 'marker.size': p.size }, lay, [0]);
+        Plotly.restyle(gd, { visible: [!!p.ellipse, !!p.identity] }, [1, 2]);
     } else if (m.kind === 'heatmap') {
-        Plotly.restyle(gd, { colorscale: p.colorscale }, [0]);
+        Plotly.update(gd, { colorscale: [p.colorscale] }, lay, [0]);
+    } else {
+        Plotly.relayout(gd, lay);
     }
 }
-function applyAllChartPrefs() { Object.keys(CHART_META).forEach(applyChartPrefs); }
+function applyAllChartPrefs(baseLayout = null) { Object.keys(CHART_META).forEach(k => applyChartPrefs(k, baseLayout)); }
 
 // Optional time window for the time-series plots (display only — data are untouched)
 function sliceWindow(key, x, y) {
@@ -7170,8 +7290,8 @@ function chartToCSV(key) {
         rows.push('time_s,frequency_hz,log10_power');
         (t.z || []).forEach((row, fi) => (row || []).forEach((v, ti) => rows.push(`${t.x[ti]},${t.y[fi]},${v}`)));
     } else if (key === 'poincare') {
-        rows.push('rr_n_ms,rr_n_plus_1_ms');
-        (t.x || []).forEach((v, i) => rows.push(`${v},${t.y[i]}`));
+        rows.push('rr_n_ms,rr_n_plus_1_ms');                 // every beat pair, not the display copy
+        for (let i = 0; i + 1 < rrIntervals.length; i++) rows.push(`${rrIntervals[i]},${rrIntervals[i + 1]}`);
     } else {
         rows.push(`time_s,${m.ylab}`);
         (t.x || []).forEach((v, i) => rows.push(`${v},${t.y[i]}`));
@@ -7814,6 +7934,26 @@ function showCiteAtStartup() {
     if (!citeHiddenAtStartup()) openCitePanel();
 }
 
+// JSZip is only needed for ZIP exports: it is fetched after start-up (when the page is idle) instead of delaying it,
+// with the same Subresource Integrity pin as the other libraries; an export started earlier waits for it.
+const JSZIP_SRC = 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';
+const JSZIP_SRI = 'sha384-+mbV2IY1Zk/X1p/nWllGySJSUN8uMs+gUAN10Or95UBH0fpj6GfKgPmgC5EXieXG';
+let _jszipLoading = null;
+function ensureJSZip() {
+    if (typeof JSZip !== 'undefined') return Promise.resolve();
+    return _jszipLoading || (_jszipLoading = new Promise((resolve, reject) => {
+        const el = document.createElement('script');
+        el.src = JSZIP_SRC; el.integrity = JSZIP_SRI; el.crossOrigin = 'anonymous'; el.async = true;
+        el.onload = () => resolve();
+        el.onerror = () => { _jszipLoading = null; el.remove(); reject(new Error('the ZIP library could not be loaded (are you offline?)')); };
+        document.head.appendChild(el);
+    }));
+}
+function prefetchJSZip() {
+    const go = () => ensureJSZip().catch(() => { /* retried when a ZIP export starts */ });
+    if ('requestIdleCallback' in window) requestIdleCallback(go, { timeout: 4000 }); else setTimeout(go, 1500);
+}
+
 // Initialize on page load
 (async () => {
     try {
@@ -7853,6 +7993,7 @@ function showCiteAtStartup() {
         updateModesAvailability();
 
         showCiteAtStartup();
+        prefetchJSZip();
         console.log('✓ App initialized');
     } catch (error) {
         console.error('Initialization failed:', error);

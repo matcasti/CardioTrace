@@ -6,7 +6,7 @@ record writes to the PMD control point). No hardware and no internet connection 
 
 ```bash
 cd tests
-npm install                          # test-only copies of Plotly 2.27.0, GridStack 8.4.0 and JSZip 3.10.1
+npm install                          # test-only copies of Plotly 2.27.0 (cartesian bundle), GridStack 8.4.0 and JSZip 3.10.1
 pip install playwright && playwright install chromium
 python run_tests.py                  # exit code 0 = all checks passed
 ```
@@ -18,6 +18,16 @@ malformed (`NaN`, ±∞, 0, `null`, text), extreme (constant, all out of range, 
 
 ```bash
 node tests/unit_tests.mjs            # exit code 0 = all checks passed
+```
+
+**Performance tests** guard the speed-ups of 2026-12 (see *Performance* in the main README). Budgets are several times
+the time a 2024 laptop needs, so they catch regressions without failing on slower machines; the structural checks
+(page weight, which Plotly bundle is loaded, number of start-up redraws, no ECG read when listing sessions, only the
+newest ECG block rewritten by auto-save, linear scaling of the numerical code) do not depend on the machine:
+
+```bash
+node tests/perf_tests.mjs            # numerical code on a 2-hour recording (no install); --report prints timings only
+python tests/perf_browser.py         # headless Chromium: start-up, tabs with 40 stored sessions, auto-save, live updates
 ```
 
 | Area (unit tests) | What is checked |
@@ -44,6 +54,7 @@ node tests/unit_tests.mjs            # exit code 0 = all checks passed
 | Layout | no clipped or overflowing content on any of the five tabs at ten viewport sizes from 240 px to 3440 px |
 | Citation message (2026-12) | shown at start-up with the MDPI reference and DOI link; Copy citation and Copy BibTeX fill the clipboard; Continue, Escape and the background close it; "Don't show this at start-up" persists and is reversible; the ❝ button reopens it; it fits and can be closed from 240 px to 3440 px |
 | Second review (2026-12) | the app starts, shows the message and records with site storage blocked; broken or tampered settings files give a clear message and store no invalid theme or layout; deleting an event of a restored session removes that event; opening a deleted session shows a message; stored sessions with missing fields or a 0 ms value open, export and summarise |
+| Performance round (2026-12) | a version-6 database with the ECG inside the session records is upgraded to version 7 with the ECG identical sample by sample; deleting a session deletes its ECG blocks |
 
 The tests use only the browser; the numerical accuracy of the HRV indices is checked separately in
 [`../verification/`](../verification/README.md).

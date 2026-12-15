@@ -5,7 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>CardioTrace</title>
     <link rel="preconnect" href="https://cdn.plot.ly" crossorigin>
-    <script src="https://cdn.plot.ly/plotly-2.27.0.min.js" integrity="sha384-Hl48Kq2HifOWdXEjMsKo6qxqvRLTYqIGbvlENBmkHAxZKIGCXv43H6W1jA671RzC" crossorigin="anonymous" defer></script>
+    <!-- Plotly "cartesian" partial bundle: every trace type the app uses (scatter, heatmap) at 36 % of the full bundle -->
+    <script src="https://cdn.plot.ly/plotly-cartesian-2.27.0.min.js" integrity="sha384-CGZbcmzn+iZSKWyq5VvS+rJZTj2ya470zOv7mLCSCwcb2aOM8xpNMTGevT3iEPPY" crossorigin="anonymous" defer></script>
     <link rel="stylesheet" href="style.css">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/gridstack@8.4.0/dist/gridstack.min.css" integrity="sha384-q6nfn4takJ8IF7Ds07CgcGiU4fc1Hu8pcivOs8v+srEpKcL9b7fEYsfKXUBdsrki" crossorigin="anonymous">
 </head>
@@ -1155,7 +1156,7 @@
         </div>
 
     </div><!-- /.container -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js" integrity="sha384-+mbV2IY1Zk/X1p/nWllGySJSUN8uMs+gUAN10Or95UBH0fpj6GfKgPmgC5EXieXG" crossorigin="anonymous" defer></script>
+    <!-- JSZip (bulk ZIP export) is loaded by engine.js once the page is idle: see ensureJSZip() -->
     <script src="https://cdn.jsdelivr.net/npm/gridstack@8.4.0/dist/gridstack-all.js" integrity="sha384-rZJItk7sjsmWIvh3S+PFj5v4sYvN+WAJS5+S/zKwBCVojIlxw2MTf0M6x+/Zh/a/" crossorigin="anonymous" defer></script>
     <script src="engine.js" defer></script>
 </body>
