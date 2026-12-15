@@ -1617,6 +1617,12 @@ async function renderTrendsView() {
 
     sessions.sort((a,b) => a.timestamp - b.timestamp);
 
+    // An empty state written earlier would stay on top of the new plot: clear it first
+    ['analyzeChartSRI','analyzeChartRMSSD','analyzeChartLFHF'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el && el.querySelector('.history-empty')) { Plotly.purge(el); el.innerHTML = ''; }
+    });
+
     // Assign one color per subject
     const subjectKeys = [...new Set(sessions.map(s => s.subjectId ? String(s.subjectId) : 'anon'))];
     const colorMap = Object.fromEntries(subjectKeys.map((k,i) => [k, TRACE_COLORS[i % TRACE_COLORS.length]]));
@@ -1633,6 +1639,11 @@ async function renderTrendsView() {
         legend: { bgcolor: 'rgba(0,0,0,0)', font: { size: 11 } },
         hovermode: 'closest'
     };
+    // Narrow screens: the legend goes above the plot instead of taking half its width
+    if ((document.getElementById('analyzeChartRMSSD')?.clientWidth || 999) < 560) {
+        baseLayout.legend = { ...baseLayout.legend, orientation: 'h', x: 0, xanchor: 'left', y: 1.02, yanchor: 'bottom' };
+        baseLayout.margin = { ...baseLayout.margin, t: 34, r: 10, b: 64 };
+    }
 
     function buildTraces(metricFn, yLabel) {
         const traces = [];
@@ -2011,7 +2022,7 @@ async function renderProtocolPickerList() {
             <div class="protocol-option-phases">${formatProtocolPhaseList(p)}</div>
             <div class="protocol-option-meta">${p.phases.length} phases · ${formatPhaseTime(getProtocolTotalSecs(p))}</div>
             <div class="protocol-option-actions">
-                <button class="btn btn-secondary" style="font-size:11px;padding:4px 10px;min-height:28px;"
+                <button class="btn btn-secondary protocol-select-btn"
                         onclick="selectBuiltinProtocol(${i})">
                     ${isRecordingLive() ? (isSel && protocolRunning ? '▶ Restart' : '▶ Start now') : (isSel ? '✓ Selected' : 'Select')}
                 </button>
@@ -2036,7 +2047,7 @@ async function renderProtocolPickerList() {
             <div class="protocol-option-actions">
                 <button class="session-action-btn" onclick="openProtocolEditor(${p.id})" title="Edit" aria-label="Edit">${ICON_EDIT}</button>
                 <button class="session-action-btn delete" onclick="confirmDeleteProtocol(${p.id})" title="Delete" aria-label="Delete">${ICON_DELETE}</button>
-                <button class="btn btn-secondary" style="font-size:11px;padding:4px 10px;min-height:28px;"
+                <button class="btn btn-secondary protocol-select-btn"
                         onclick="selectUserProtocol(${p.id})">
                     ${isRecordingLive() ? (isSel && protocolRunning ? '▶ Restart' : '▶ Start now') : (isSel ? '✓ Selected' : 'Select')}
                 </button>

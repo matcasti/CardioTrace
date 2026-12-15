@@ -4950,3 +4950,74 @@ body::before, .noise { z-index: -1; }
 }
 .modal-close { background: transparent; border: 1px solid var(--line); color: var(--text-secondary); width: 32px; height: 32px; }
 .modal-close:hover { background: var(--surface-2); color: var(--text-primary); border-color: var(--line-strong); transform: none; }
+
+/* ── Responsive review (2026-12) ─────────────────────────────────────────── */
+/* Labels that used to be upper-case kept their tracking: sentence case reads better without it */
+.header p, .toggle-label, .cinema-toggle, .section-title, .btn, .status, .stat-label, .chart-title, .session-time,
+.session-stat-label, .sett-section-head, .chart-placeholder-text, .sri-subtitle, .sri-metric-label, .section-sublabel,
+.protocol-phase-label, .protocol-builtin-badge, .analyze-chart-label, .analyze-summary-table th, .biofeedback-breathe-sub,
+.biofeedback-metric-label, .export-session-table thead th, .history-table th, .cp-title, .rep-group { letter-spacing: 0; }
+.biofeedback-subject, .biofeedback-sri-label { letter-spacing: .02em; }
+
+/* Top bar on phones: tools centred on the brand row; five equal tabs, labels always shown */
+@media (max-width: 860px) {
+    .header.topbar .header-controls { align-self: center; margin: 0; }
+}
+@media (max-width: 768px) {
+    .header.topbar .tab-bar { display: flex; gap: 0; }
+    .header.topbar .tab-btn { flex: 1 1 0; min-width: 0; justify-content: center; padding: 7px 2px 9px; }
+    .header.topbar .tab-label { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+    .tab-btn .tab-badge { right: calc(50% - 22px); }
+}
+
+/* Export: below 900 px the page scrolls instead of squeezing the list between the toolbar and four stacked actions */
+@media (max-width: 900px) {
+    .export-layout { height: auto; min-height: 0; }
+    .export-session-list { flex: none; max-height: 60vh; max-height: 60dvh; }
+}
+.export-toolbar-left { flex-wrap: wrap; }
+.export-toolbar-left select { flex: 1 1 130px; }
+.export-toolbar-right { flex-wrap: wrap; }
+.export-action-left { flex: 1 1 190px; }
+.export-action-controls { margin-left: auto; }
+@media (max-width: 600px) {
+    .history-toolbar-left select { flex: 1 1 120px; }
+    .export-toolbar-right { justify-content: space-between; }
+}
+
+/* Analyze: the subject filter shrinks (long names) instead of pushing the refresh button off screen */
+.analyze-toolbar-right { min-width: 0; flex: 0 1 auto; }
+.analyze-toolbar-right select { flex: 0 1 auto; min-width: 0; max-width: 320px; text-overflow: ellipsis; }
+@media (max-width: 600px) {
+    .analyze-toolbar-right { flex: 1 1 100%; }
+    .analyze-toolbar-right select { flex: 1 1 auto; max-width: none; }
+}
+
+/* Touch screens: segmented controls and small row buttons at least 32 px */
+@media (max-width: 768px), (pointer: coarse) {
+    .history-tab, .analyze-subtab { min-height: 34px; }
+    .annotation-delete { width: 32px; height: 32px; }
+    .modal-panel .btn { min-height: 36px; }
+}
+/* Phones: the four live numbers two by two, so the plots start sooner */
+@media (min-width: 300px) and (max-width: 480px) {
+    .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .stat-value { font-size: 1.6em; }
+}
+/* Protocol picker: Select / Start now as a real button */
+.protocol-select-btn { flex: 0 0 auto; min-width: 0; font-size: 12px; padding: 6px 12px; min-height: 32px; }
+/* Very narrow screens: the name shrinks before it can cover the tools; long subject names wrap */
+.header.topbar h1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.topbar-brand > div { min-width: 0; }
+.subject-card-header { gap: 8px; }
+.subject-card-identity { min-width: 0; }
+.subject-card-identity > div { min-width: 0; }
+.subject-card-name { overflow-wrap: anywhere; }
+.subject-card-actions { flex-shrink: 0; }
+.subject-card-stats { grid-template-columns: repeat(auto-fit, minmax(min(100%, 84px), 1fr)); }
+.subject-card-stats > * { min-width: 0; }
+@media (max-width: 300px) { .subject-card-avatar { display: none; } }
+@media (max-width: 600px) {
+    .export-toolbar-right { display: grid; grid-template-columns: 1fr 1fr; }
+    .export-toolbar-right .export-selected-count { grid-column: 1 / -1; padding: 0; }
+}

@@ -993,6 +993,28 @@ def ui_refresh_states(b, base):
     check(p.evaluate("document.getElementById('timestampBtn').disabled"), 'closing the saved session disables Events again')
     check(not a.errors, f'no errors {a.errors[:1]}'); a.close()
 
+@test
+def responsive_review_phones(b, base):
+    "Phones: Analyze drops its empty state once sessions exist; Export keeps its list visible; long names stay on screen"
+    a = App(b, base, 320, 640); p = a.open()
+    p.evaluate("switchTab('analyze')"); p.wait_for_timeout(400)
+    check(p.locator('#analyzeChartRMSSD .history-empty').count() == 1, 'Analyze with no sessions shows its empty state')
+    p.evaluate("saveSubject({name: 'Participant with a fairly long display name that keeps going', code: 'P-LONG'})")
+    for i in range(3): p.evaluate(SESSION, {'n': 200 + 50 * i, 'name': f'Phone {i}'})
+    p.evaluate("updateHistoryBadge()"); p.evaluate("switchTab('record')"); p.evaluate("switchTab('analyze')"); p.wait_for_timeout(900)
+    check(p.locator('#analyzeChartRMSSD .history-empty').count() == 0 and p.locator('#analyzeChartRMSSD .main-svg').count() > 0,
+          'once sessions exist the plot replaces the empty state (no stale message on top)')
+    check(p.evaluate("document.documentElement.scrollWidth <= innerWidth"), 'Analyze with a long subject name does not scroll sideways at 320 px')
+    p.evaluate("switchTab('export')"); p.wait_for_timeout(700)
+    rows = p.evaluate("[...document.querySelectorAll('#exportSessionList .export-session-row')].map(r => r.getBoundingClientRect().height)")
+    check(len(rows) == 3 and min(rows) > 20, f'the Export list shows its 3 sessions at 320 px {rows}')
+    box = p.evaluate("(() => { const l = document.getElementById('exportSessionList').getBoundingClientRect(); return l.height; })()")
+    check(box > 120, f'the Export list is not squeezed by the stacked actions ({box:.0f} px)')
+    p.set_viewport_size({'width': 240, 'height': 500}); p.wait_for_timeout(300)
+    hit = p.evaluate("(() => { const b = document.getElementById('citeBtn').getBoundingClientRect(); const h = document.elementFromPoint(b.left + b.width/2, b.top + b.height/2); return !!h && (h.id === 'citeBtn' || !!h.closest('#citeBtn')); })()")
+    check(hit, 'at 240 px the app name never covers the top-bar buttons')
+    check(not a.errors, f'no errors {a.errors[:1]}'); a.close()
+
 def main():
     if not os.path.isdir(NM):
         sys.exit('Run `npm install` inside tests/ first (test-only copies of Plotly, GridStack and JSZip).')
