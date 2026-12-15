@@ -11,6 +11,8 @@ If you use CardioTrace in a publication, please cite:
 
 > Castillo-Aguilar, M.; Mabe-Castro, D.; Viscor, G.; Núñez-Espinosa, C. CardioTrace: An Open-Source Browser-Based Platform for Real-Time RR Interval Acquisition and Event Annotation in Public Health and Environmental Heart Rate Variability Research. *Technologies* **2026**, *14*, 864. https://doi.org/10.3390/technologies14120864
 
+The published article (PDF) is in [`manuscript/`](manuscript/README.md), with the version of the code it describes.
+
 ```bibtex
 @article{CastilloAguilar2026CardioTrace,
   author  = {Castillo-Aguilar, Mat{\'i}as and Mabe-Castro, Diego and Viscor, Gin{\'e}s and N{\'u}{\~n}ez-Espinosa, Cristian},
@@ -950,7 +952,7 @@ The codebase is intentionally framework-free. When adding features, maintain thi
 
 ## Revision round 1 (MDPI *Technologies*, 2026-12)
 
-Changes made in response to the reviewers (see `manuscript/peer-review/round-1/`):
+Changes made in response to the reviewers (the comments and responses are in the repository history: `manuscript/peer-review/round-1/` at commit `68017c0`; the published article is in [`manuscript/`](manuscript/README.md)):
 
 - **Beat timing:** beats are re-timed on every auto-save / export by aligning the cumulative-RR timeline to the arrival times of the notifications (`refineBeatTimes()`, lower envelope over ±15 s, split where intervals are missing). Arrival times are stored per interval (`rawArrivals`). Median error in simulation 65 ms vs 552 ms before (`verification/timing_simulation.py`).
 - **Artifact default:** 20 % of the preceding accepted interval (`verification/artifact_sensitivity.py`: the former 300 ms default let premature beats through). Existing users keep the rule they chose.
