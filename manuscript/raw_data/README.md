@@ -10,5 +10,7 @@ Anonymized RR-interval series from a single adult volunteer wearing two Polar H1
 
 Recording duration 10.4 min, mean RR 634.5 ms. No identifying information is included.
 
-**License of the data:** [AUTHORS: confirm; CC BY 4.0 or CC0 is recommended by MDPI for data repositories.]
-Code in this repository is released under the MIT License.
+**License of the data:** [Creative Commons Attribution 4.0 International (CC BY 4.0)](https://creativecommons.org/licenses/by/4.0/),
+the same license as the article that analyses them ([`../technologies-14-00864.pdf`](../technologies-14-00864.pdf)). You may share and adapt the data
+for any purpose, provided you cite the article (see [How to cite](../../README.md#how-to-cite)).
+The code in this repository, including `prep-data.R`, is released under the [MIT License](../../LICENSE.md).

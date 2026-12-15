@@ -68,6 +68,7 @@ The app shows the same reference in a message at start-up (with *Copy citation* 
 18. [Known Bugs & Audit Notes](#known-bugs--audit-notes)
 19. [iOS / Mobile Notes](#ios--mobile-notes)
 20. [Contributing](#contributing)
+21. [License](#license)
 
 ---
 
@@ -329,7 +330,7 @@ Seven Plotly charts arranged in a GridStack drag-and-resize layout:
 | `hrChart` | HR (bpm) over time with coloured training zone bands | 1 interval |
 | `vagalProxyChart` | Rolling RMSSD/SDNN ratio (descriptive); 0.5 reference line | 30 s of data |
 
-Charts with insufficient data show a placeholder icon and blurred background (`chart-blurred` class).
+Charts with insufficient data show a short message over a blurred background (`chart-blurred` class).
 
 ### History Panel
 
@@ -944,6 +945,16 @@ The codebase is intentionally framework-free. When adding features, maintain thi
 - **Maintain dual array invariant** — every interval written to `rrIntervals[]` must also exist in `rawRRIntervals[]`; never append to one without the other in the same code path.
 - **Calibration safety** — always check `!isCalibrating && calibrationStartTime` before storing data or computing stats from live BLE events.
 - **Clear `lastCWTResult`** on reset and disconnect before any new SRI calls can run.
+
+---
+
+## License
+
+| What | License |
+|---|---|
+| Code (application, tests, verification scripts) | [MIT](LICENSE.md) |
+| Published article ([`manuscript/technologies-14-00864.pdf`](manuscript/README.md)) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Data of the article ([`manuscript/raw_data/`](manuscript/raw_data/README.md): anonymized two-strap RR series) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 
 ---
 
