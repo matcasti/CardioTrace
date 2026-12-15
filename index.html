@@ -13,70 +13,79 @@
 <body>
     <div class="noise"></div>
     <div class="container">
-        <div class="header">
-            <h1>❤️ CardioTrace</h1>
-            <p>Real-time Heart Rate Variability Analysis</p>
+        <header class="header topbar" id="topbar">
+            <div class="topbar-brand">
+                <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+                    <path class="brand-heart" d="M16 27.5S4.5 20.6 4.5 12.6A6.1 6.1 0 0 1 16 9.1a6.1 6.1 0 0 1 11.5 3.5c0 8-11.5 14.9-11.5 14.9z"/>
+                    <path class="brand-trace" d="M3 16.5h7.2l1.8-3.6 3 7.4 2.4-5.6 1.4 1.8H29"/>
+                </svg>
+                <div class="brand-text">
+                    <h1>CardioTrace</h1>
+                    <p>Heart rate variability recorder</p>
+                </div>
+            </div>
+
+            <nav class="tab-bar" id="tabBar" role="tablist" aria-label="Sections">
+                <button class="tab-btn is-active" data-tab="record" role="tab" id="tabbtn-record" aria-controls="tab-record" aria-selected="true">
+                    <span class="tab-icon"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.2" class="fill"/></svg></span>
+                    <span class="tab-label">Record</span>
+                </button>
+                <button class="tab-btn" data-tab="history" role="tab" id="tabbtn-history" aria-controls="tab-history" aria-selected="false" tabindex="-1">
+                    <span class="tab-icon"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 12a8 8 0 1 0 2.4-5.7L4 8.6"/><path d="M4 4v4.6h4.6"/><path d="M12 8v4.4l3 1.8"/></svg></span>
+                    <span class="tab-label">History</span>
+                    <span class="tab-badge" id="historyBadge">0</span>
+                </button>
+                <button class="tab-btn" data-tab="analyze" role="tab" id="tabbtn-analyze" aria-controls="tab-analyze" aria-selected="false" tabindex="-1">
+                    <span class="tab-icon"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 4v16h16"/><path d="M7.5 15l3.5-4.5 3 3 5-6.5"/></svg></span>
+                    <span class="tab-label">Analyze</span>
+                </button>
+                <button class="tab-btn" data-tab="subjects" role="tab" id="tabbtn-subjects" aria-controls="tab-subjects" aria-selected="false" tabindex="-1">
+                    <span class="tab-icon"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20c1.3-3.6 4.2-5.6 7.5-5.6s6.2 2 7.5 5.6"/></svg></span>
+                    <span class="tab-label">Subjects</span>
+                </button>
+                <button class="tab-btn" data-tab="export" role="tab" id="tabbtn-export" aria-controls="tab-export" aria-selected="false" tabindex="-1">
+                    <span class="tab-icon"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 4v11"/><path d="M7.5 10.5L12 15l4.5-4.5"/><path d="M5 19.5h14"/></svg></span>
+                    <span class="tab-label">Export</span>
+                </button>
+            </nav>
+
             <div class="header-controls">
-                <button class="icon-btn" id="citeBtn" title="How to cite CardioTrace" aria-label="How to cite CardioTrace">❝</button>
-                <button class="icon-btn" id="settingsBtn" title="Settings">⚙️</button>
-                <button class="icon-btn" id="themeToggle" title="Toggle Theme">🌓</button>
-                <button class="cinema-toggle" id="cinemaToggle">
-                    <span id="cinemaIcon">🎬</span>
+                <button class="icon-btn" id="citeBtn" title="How to cite CardioTrace" aria-label="How to cite CardioTrace"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M10 7H6.5v4H10c0 3-1.2 4.6-3.5 5.5"/><path d="M18 7h-3.5v4H18c0 3-1.2 4.6-3.5 5.5"/></svg></button>
+                <button class="icon-btn" id="settingsBtn" title="Settings" aria-label="Settings"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 7h9M17 7h3M4 12h3M11 12h9M4 17h11M19 17h1"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="17" r="2"/></svg></button>
+                <button class="icon-btn" id="themeToggle" title="Switch between dark and light theme" aria-label="Switch theme"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" class="fill"/></svg></button>
+                <button class="cinema-toggle" id="cinemaToggle" title="Hide the recording controls and show only data" aria-pressed="false">
+                    <span id="cinemaIcon"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></span>
                     <span id="cinemaText">Cinema</span>
                 </button>
             </div>
-        </div>
+        </header>
 
-        <nav class="tab-bar" id="tabBar">
-            <button class="tab-btn is-active" data-tab="record">
-                <span class="tab-icon">⏺</span>
-                <span class="tab-label">Record</span>
-            </button>
-            <button class="tab-btn" data-tab="history">
-                <span class="tab-icon">📋</span>
-                <span class="tab-label">History</span>
-                <span class="tab-badge" id="historyBadge">0</span>
-            </button>
-            <button class="tab-btn" data-tab="analyze">
-                <span class="tab-icon">📈</span>
-                <span class="tab-label">Analyze</span>
-            </button>
-            <button class="tab-btn" data-tab="subjects">
-                <span class="tab-icon">👤</span>
-                <span class="tab-label">Subjects</span>
-            </button>
-            <button class="tab-btn" data-tab="export">
-                <span class="tab-icon">💾</span>
-                <span class="tab-label">Export</span>
-            </button>
-        </nav>
-
-        <div id="tab-record" class="tab-panel is-active">
+        <div id="tab-record" class="tab-panel is-active" role="tabpanel" aria-labelledby="tabbtn-record">
             <div class="session-banner" id="sessionBanner" hidden></div>
 
             <!-- Event Type Modal -->
             <div class="modal-panel" id="eventTypePanel">
                 <div class="modal-header">
                     <h2>Mark Event</h2>
-                    <button class="modal-close" id="eventTypeClose">✕</button>
+                    <button class="modal-close" id="eventTypeClose" aria-label="Close">✕</button>
                 </div>
                 <div class="modal-content">
-                    <div class="section-title">Select Event Type</div>
+                    <div class="section-title event-add-title">Event type</div>
                     <div class="event-type-selector" id="eventTypeSelector">
-                        <button class="event-type-btn" data-type="Start">🏁 Start</button>
-                        <button class="event-type-btn" data-type="Exercise">💪 Exercise</button>
-                        <button class="event-type-btn" data-type="Rest">😌 Rest</button>
-                        <button class="event-type-btn" data-type="Peak">⚡ Peak</button>
-                        <button class="event-type-btn" data-type="Recovery">🔄 Recovery</button>
-                        <button class="event-type-btn" data-type="Breathe">🫁 Breathe</button>
-                        <button class="event-type-btn" data-type="Note">📝 Note</button>
-                        <button class="event-type-btn" data-type="Custom">✨ Custom</button>
+                        <button class="event-type-btn" data-type="Start">Start</button>
+                        <button class="event-type-btn" data-type="Exercise">Exercise</button>
+                        <button class="event-type-btn" data-type="Rest">Rest</button>
+                        <button class="event-type-btn" data-type="Peak">Peak</button>
+                        <button class="event-type-btn" data-type="Recovery">Recovery</button>
+                        <button class="event-type-btn" data-type="Breathe">Breathe</button>
+                        <button class="event-type-btn" data-type="Note">Note</button>
+                        <button class="event-type-btn" data-type="Custom">Custom</button>
                     </div>
                     <div class="annotation-input">
                         <input type="text" id="eventAnnotation" placeholder="Add note (optional)...">
                         <button class="btn btn-primary" id="addEventBtn">Add</button>
                     </div>
-                    <div class="section-title" style="margin-top: 24px;">Recent Events</div>
+                    <div class="section-title event-list-title" style="margin-top: 24px;">Events of this session</div>
                     <div class="annotations-list" id="annotationsList"></div>
                 </div>
             </div>
@@ -85,7 +94,7 @@
             <div class="modal-panel" id="subjectPickerPanel">
                 <div class="modal-header">
                     <h2>Select Subject</h2>
-                    <button class="modal-close" id="subjectPickerClose">✕</button>
+                    <button class="modal-close" id="subjectPickerClose" aria-label="Close">✕</button>
                 </div>
                 <div class="modal-content">
                     <div class="section-title">Current Subjects</div>
@@ -111,7 +120,7 @@
             <div class="modal-panel" id="protocolPickerPanel">
                 <div class="modal-header">
                     <h2>Select Protocol</h2>
-                    <button class="modal-close" id="protocolPickerClose">✕</button>
+                    <button class="modal-close" id="protocolPickerClose" aria-label="Close">✕</button>
                 </div>
                 <div class="modal-content">
                     <div class="section-title">Built-in</div>
@@ -123,7 +132,7 @@
                 </div>
                 <div class="modal-actions">
                     <button class="btn btn-primary" id="createProtocolBtn" style="flex:1;">+ Create Protocol</button>
-                    <button class="btn btn-secondary" id="freeRecordingBtn" style="flex:1;">✕ Free Recording</button>
+                    <button class="btn btn-secondary" id="freeRecordingBtn" style="flex:1;">Free recording</button>
                 </div>
             </div>
             <div class="modal-overlay" id="protocolPickerOverlay"></div>
@@ -132,7 +141,7 @@
             <div class="modal-panel" id="protocolEditorPanel">
                 <div class="modal-header">
                     <h2 id="protocolEditorTitle">Create Protocol</h2>
-                    <button class="modal-close" id="protocolEditorClose">✕</button>
+                    <button class="modal-close" id="protocolEditorClose" aria-label="Close">✕</button>
                 </div>
                 <div class="modal-content">
                     <div class="input-group" style="margin-bottom: 16px;">
@@ -155,16 +164,22 @@
             <div class="modal-overlay" id="eventTypeOverlay"></div>
 
             <div class="controls" id="controlsPanel">
-                <!-- Connection Section -->
-                <div class="control-section">
-                    <div class="section-title">Connection</div>
-                    <div class="section-content">
-                        <div class="button-row">
-                            <button class="btn btn-primary" id="connectBtn">Connect Device</button>
-                            <button class="btn btn-secondary" id="disconnectBtn" disabled>Disconnect</button>
+                <!-- Session strip: the recorder's front panel (status, clock, main actions, then context) -->
+                <section class="control-section session-strip" aria-label="Recording session">
+                    <div class="section-content strip-body">
+                        <div class="strip-main">
+                            <div class="strip-status">
+                                <div class="status" id="status" role="status">Not Connected</div>
+                                <div class="recording-timer" id="recordingTimer" aria-label="Recording time">00:00</div>
+                            </div>
+                            <div class="button-row strip-actions">
+                                <button class="btn btn-primary" id="connectBtn"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 7l10 10-5 4V3l5 4L7 17"/></svg>Connect device</button>
+                                <button class="btn btn-secondary" id="disconnectBtn" disabled>Disconnect</button>
+                                <button class="btn btn-secondary" id="timestampBtn" disabled><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 21V4"/><path d="M6 4h11l-2 4 2 4H6"/></svg><span class="btn-label">Mark event</span></button>
+                                <button class="btn btn-danger btn-quiet" id="resetBtn">Reset session</button>
+                            </div>
                         </div>
-                        <div class="info-row">
-                            <div class="status" id="status">Not Connected</div>
+                        <div class="strip-meta">
                             <div class="signal-indicator" id="signalIndicator" style="display: none;">
                                 <div class="signal-bars">
                                     <div class="signal-bar"></div>
@@ -174,8 +189,6 @@
                                 </div>
                                 <span id="signalText">Signal</span>
                             </div>
-                        </div>
-                        <div class="info-row">
                             <div class="battery-indicator" id="batteryIndicator" style="display: none;">
                                 <div class="battery-icon">
                                     <div class="battery-level" id="batteryLevel"></div>
@@ -186,29 +199,16 @@
                                 <div class="hr-zone-dot"></div>
                                 <span id="hrZoneText">Zone 1</span>
                             </div>
-                        </div>
-                        <div class="info-row">
-                            <div class="battery-indicator">
-                                <span style="color: var(--text-tertiary); font-weight: 500;">Data Quality:</span>
-                                <span id="dataQualityValue" style="color: var(--text-primary); font-weight: 700; margin-left: 8px;">--</span>
+                            <div class="data-quality" title="Share of received RR intervals that passed the artifact filter">
+                                <span class="data-quality-label">Data quality</span>
+                                <span id="dataQualityValue">--</span>
                             </div>
                         </div>
-                    </div>
-                </div>
-
-                <!-- Recording Section -->
-                <div class="control-section">
-                    <div class="section-title">Recording</div>
-                    <div class="section-content">
-                        <div class="button-row">
-                            <button class="btn btn-secondary" id="timestampBtn" disabled>📍 Mark Event</button>
-                            <button class="btn btn-danger" id="resetBtn">Reset Session</button>
-                        </div>
-
+                        <div class="strip-context">
                         <div class="subject-selector-row">
                             <span class="section-sublabel">Subject</span>
                             <div class="subject-chip-display" id="subjectChipDisplay">
-                                <span class="subject-chip-icon">👤</span>
+                                
                                 <span id="currentSubjectName">Anonymous</span>
                                 <span id="currentSubjectAgeTag"></span>
                             </div>
@@ -218,43 +218,42 @@
                         <div class="protocol-selector-row">
                             <span class="section-sublabel">Protocol</span>
                             <div class="protocol-chip-display" id="protocolChipDisplay">
-                                <span class="protocol-chip-icon">🔬</span>
+                                
                                 <span id="currentProtocolName">Free Recording</span>
                                 <span id="currentProtocolDuration"></span>
                             </div>
-                            <button class="btn btn-primary" id="startProtocolBtn" style="display:none;" title="Start the selected protocol now">▶ Start</button>
+                            <button class="btn btn-primary" id="startProtocolBtn" style="display:none;" title="Start the selected protocol now">Start</button>
                             <button class="btn btn-secondary" id="changeProtocolBtn">Change</button>
                         </div>
 
-                        <div class="recording-timer" id="recordingTimer">⏱ 00:00</div>
-
                         <div class="tag-input-section">
                             <div class="tag-input-group">
-                                <input type="text" id="tagInput" placeholder="Add session tag...">
-                                <button class="btn btn-secondary" id="addTagBtn" style="min-width: 80px;">+ Tag</button>
+                                <input type="text" id="tagInput" placeholder="Add a tag…" aria-label="Session tag">
+                                <button class="btn btn-secondary" id="addTagBtn" >Add tag</button>
                             </div>
                             <div class="current-tags" id="currentTags"></div>
                         </div>
+                        </div>
                     </div>
-                </div>
+                </section>
 
-                <!-- Export Section -->
-                <div class="control-section">
-                    <div class="section-title">Export Data</div>
+                <!-- Export: everything that takes the shown session out of the app -->
+                <section class="control-section export-card" aria-labelledby="exportCardTitle">
+                    <div class="section-title" id="exportCardTitle">Export this session</div>
                     <div class="section-content">
                         <div class="input-group">
-                            <input type="text" id="filename" placeholder="Session name">
+                            <input type="text" id="filename" placeholder="Session name" aria-label="Session name">
                         </div>
                         <div class="button-row">
-                            <button class="btn btn-secondary" id="exportBtn" disabled title="Download the RR series (CSV or TXT)">💾 Download</button>
-                            <button class="btn btn-secondary" id="copyBtn" disabled title="Copy the RR series to the clipboard">📋 Copy</button>
+                            <button class="btn btn-secondary" id="exportBtn" disabled title="Download the RR series (CSV or TXT)">Download</button>
+                            <button class="btn btn-secondary" id="copyBtn" disabled title="Copy the RR series to the clipboard">Copy</button>
                         </div>
                         <div class="button-row">
                             <div class="split-btn">
-                                <button class="btn btn-primary" id="reportBtn" disabled title="Open a printable HTML report">📄 Report</button>
+                                <button class="btn btn-primary" id="reportBtn" disabled title="Open a printable HTML report">Report</button>
                                 <button class="btn btn-primary split-btn-side" id="reportOptionsBtn" title="Choose what the report contains" aria-label="Report contents">⚙</button>
                             </div>
-                            <button class="btn btn-secondary" id="artifactBtn" title="Detect and correct artifacts and ectopic beats">🧹 Artifacts</button>
+                            <button class="btn btn-secondary" id="artifactBtn" title="Detect and correct artifacts and ectopic beats">Artifacts</button>
                         </div>
                         <div class="toggle-group">
                             <span class="toggle-label">RR only</span>
@@ -278,7 +277,7 @@
                             </label>
                         </div>
                     </div>
-                </div>
+                </section>
             </div>
 
             <!-- Protocol Runner (visible only when a protocol is active) -->
@@ -289,8 +288,8 @@
                         <span id="protocolRunnerName">Protocol</span>
                     </div>
                     <div class="protocol-runner-btns">
-                        <button class="btn btn-secondary protocol-runner-btn" id="protocolSkipBtn">Skip →</button>
-                        <button class="btn btn-danger protocol-runner-btn" id="protocolStopBtn">■ Stop</button>
+                        <button class="btn btn-secondary protocol-runner-btn" id="protocolSkipBtn">Skip phase</button>
+                        <button class="btn btn-danger protocol-runner-btn" id="protocolStopBtn">Stop</button>
                     </div>
                 </div>
                 <div class="protocol-runner-body">
@@ -361,7 +360,7 @@
                 <div class="modal-panel sri-info-panel" id="sriInfoPanel">
                     <div class="modal-header">
                         <h2>About the Stress Recovery Index</h2>
-                        <button class="modal-close" id="sriInfoClose">✕</button>
+                        <button class="modal-close" id="sriInfoClose" aria-label="Close">✕</button>
                     </div>
                     <div class="modal-content">
                         <div class="sri-info-section">
@@ -508,11 +507,11 @@
         </div><!-- /#tab-record -->
 
         <!-- ── History Tab ──────────────────────────────────── -->
-        <div id="tab-history" class="tab-panel">
+        <div id="tab-history" class="tab-panel" role="tabpanel" aria-labelledby="tabbtn-history">
             <div class="history-tab-layout">
                 <div class="history-tab-toolbar">
                     <div class="history-toolbar-left">
-                        <input type="search" id="historySearch" placeholder="🔍 Search sessions...">
+                        <input type="search" id="historySearch" placeholder="Search sessions" aria-label="Search sessions">
                         <select id="subjectFilter">
                             <option value="">All Subjects</option>
                         </select>
@@ -528,17 +527,17 @@
                     </div>
                     <div class="history-toolbar-right">
                         <div class="history-view-tabs">
-                            <button class="history-tab active" id="tabCards">◈ Cards</button>
-                            <button class="history-tab" id="tabTable">⊞ Table</button>
+                            <button class="history-tab active" id="tabCards">Cards</button>
+                            <button class="history-tab" id="tabTable">Table</button>
                         </div>
-                        <button class="btn btn-secondary" id="importRRBtn" title="Import RR intervals: TXT / CSV (CardioTrace, Kubios, Elite HRV, other apps) or Garmin .FIT with HRV data">📥 Import</button>
+                        <button class="btn btn-secondary" id="importRRBtn" title="Import RR intervals: TXT / CSV (CardioTrace, Kubios, Elite HRV, other apps) or Garmin .FIT with HRV data">Import</button>
                         <input type="file" id="importRRFile" accept=".txt,.csv,.tsv,.rr,.hrv,.fit,text/plain,text/csv,application/octet-stream" multiple hidden>
-                        <button class="btn btn-accent" id="bulkDownloadBtn">⬇ Download</button>
+                        <button class="btn btn-accent" id="bulkDownloadBtn">Download</button>
                         <select id="bulkFormatSelect">
                             <option value="csv">CSV</option>
                             <option value="txt">TXT (RR only)</option>
                         </select>
-                        <button class="btn btn-danger" id="clearAllBtn">🗑️ Clear All</button>
+                        <button class="btn btn-danger" id="clearAllBtn">Delete all</button>
                     </div>
                 </div>
                 <div class="history-tab-content">
@@ -553,9 +552,9 @@
                     <div id="historyTableView" style="display:none;">
                         <div class="history-selection-bar" id="historySelectionBar" hidden>
                             <span class="history-sel-count" id="historySelCount"></span>
-                            <button class="btn btn-secondary" id="histSelDownload" type="button">⬇ Download</button>
-                            <button class="btn btn-secondary" id="histSelArtifacts" type="button">🧹 Re-clean…</button>
-                            <button class="btn btn-danger" id="histSelDelete" type="button">🗑 Delete</button>
+                            <button class="btn btn-secondary" id="histSelDownload" type="button">Download</button>
+                            <button class="btn btn-secondary" id="histSelArtifacts" type="button">Re-clean…</button>
+                            <button class="btn btn-danger" id="histSelDelete" type="button">Delete</button>
                             <button class="btn btn-secondary" id="histSelClear" type="button">Clear selection</button>
                         </div>
                         <div class="history-table-scroll">
@@ -585,15 +584,15 @@
         </div><!-- /#tab-history -->
 
         <!-- ── Analyze Tab ───────────────────────────────────── -->
-        <div id="tab-analyze" class="tab-panel">
+        <div id="tab-analyze" class="tab-panel" role="tabpanel" aria-labelledby="tabbtn-analyze">
             <div class="analyze-layout">
 
                 <!-- Toolbar -->
                 <div class="analyze-toolbar">
                     <div class="analyze-subtabs">
-                        <button class="analyze-subtab is-active" data-subtab="trends">📈 Trends</button>
-                        <button class="analyze-subtab" data-subtab="comparison">⊞ Comparison</button>
-                        <button class="analyze-subtab" data-subtab="summary">📊 Summary</button>
+                        <button class="analyze-subtab is-active" data-subtab="trends">Trends</button>
+                        <button class="analyze-subtab" data-subtab="comparison">Comparison</button>
+                        <button class="analyze-subtab" data-subtab="summary">Summary</button>
                     </div>
                     <div class="analyze-toolbar-right">
                         <select id="analyzeSubjectFilter">
@@ -655,14 +654,14 @@
         </div>
 
         <!-- ── Subjects Tab ──────────────────────────────────── -->
-        <div id="tab-subjects" class="tab-panel">
+        <div id="tab-subjects" class="tab-panel" role="tabpanel" aria-labelledby="tabbtn-subjects">
             <div class="subjects-tab-layout">
                 <div class="subjects-tab-toolbar">
                     <div class="subjects-toolbar-left">
                         <span class="subjects-count" id="subjectsCount">0 subjects</span>
                     </div>
                     <div class="subjects-toolbar-right">
-                        <button class="btn btn-primary" id="addSubjectBtn">+ Add Subject</button>
+                        <button class="btn btn-primary" id="addSubjectBtn">Add subject</button>
                     </div>
                 </div>
                 <div class="subjects-tab-content" id="subjectsContent">
@@ -675,7 +674,7 @@
         </div>
 
         <!-- ── Export Tab ────────────────────────────────────── -->
-        <div id="tab-export" class="tab-panel">
+        <div id="tab-export" class="tab-panel" role="tabpanel" aria-labelledby="tabbtn-export">
             <div class="export-layout">
 
                 <!-- Toolbar -->
@@ -696,8 +695,8 @@
                     </div>
                     <div class="export-toolbar-right">
                         <span class="export-selected-count" id="exportSelectedCount">None selected</span>
-                        <button class="btn btn-secondary" id="exportSelectAllBtn">☑ Select All</button>
-                        <button class="btn btn-secondary" id="exportDeselectAllBtn">☐ None</button>
+                        <button class="btn btn-secondary" id="exportSelectAllBtn">Select all</button>
+                        <button class="btn btn-secondary" id="exportDeselectAllBtn">Select none</button>
                     </div>
                 </div>
 
@@ -766,7 +765,7 @@
         <div class="modal-panel" id="subjectEditPanel">
             <div class="modal-header">
                 <h2>Edit Subject</h2>
-                <button class="modal-close" id="subjectEditClose">✕</button>
+                <button class="modal-close" id="subjectEditClose" aria-label="Close">✕</button>
             </div>
             <div class="modal-content">
                 <input type="hidden" id="editSubjectId">
@@ -790,7 +789,7 @@
         <div class="modal-overlay" id="citeOverlay"></div>
         <div class="modal-panel cite-panel" id="citePanel" role="dialog" aria-modal="true" aria-labelledby="citeTitle">
             <div class="modal-header">
-                <h2 id="citeTitle">❝ How to cite CardioTrace</h2>
+                <h2 id="citeTitle">How to cite CardioTrace</h2>
                 <button class="modal-close" id="citeClose" aria-label="Close">✕</button>
             </div>
             <div class="modal-content">
@@ -819,8 +818,8 @@
         <div class="modal-overlay" id="settingsOverlay"></div>
         <div class="modal-panel" id="settingsPanel">
             <div class="modal-header">
-                <h2>⚙️ Settings</h2>
-                <button class="modal-close" id="settingsClose">✕</button>
+                <h2>Settings</h2>
+                <button class="modal-close" id="settingsClose" aria-label="Close">✕</button>
             </div>
             <div class="modal-content">
 
@@ -902,7 +901,7 @@
                                 <button class="sett-chip" data-val="500">Loose<span>≤ 500 ms</span></button>
                             </div>
                             <p class="sett-hint-text" id="artifactLiveSummary"></p>
-                            <button class="btn btn-secondary" id="artifactMoreBtn" type="button">🧹 More methods &amp; retrospective correction…</button>
+                            <button class="btn btn-secondary" id="artifactMoreBtn" type="button">More methods &amp; retrospective correction…</button>
                         </div>
                     </div>
                 </div>
@@ -1008,7 +1007,7 @@
                     </div>
                     <div class="sett-card" style="margin-top:8px;">
                         <p class="sett-hint-text">Each plot has its own ⬇ download and ⚙ settings buttons (top-right of the plot).</p>
-                        <button class="btn btn-secondary" id="settingsReportBtn" style="width:100%;margin-top:10px;">📄 Choose report contents…</button>
+                        <button class="btn btn-secondary" id="settingsReportBtn" style="width:100%;margin-top:10px;">Choose report contents…</button>
                     </div>
                 </div>
 
@@ -1017,9 +1016,9 @@
                     <div class="sett-card">
                         <p class="sett-hint-text">Every setting, plot customisation and the chart layout are saved automatically in this browser. Export them to move to another device.</p>
                         <div class="sett-btn-row">
-                            <button class="btn btn-secondary" id="exportSettingsBtn">⬇ Export</button>
-                            <button class="btn btn-secondary" id="importSettingsBtn">⬆ Import</button>
-                            <button class="btn btn-danger" id="resetAllSettingsBtn">↺ Reset all</button>
+                            <button class="btn btn-secondary" id="exportSettingsBtn">Export</button>
+                            <button class="btn btn-secondary" id="importSettingsBtn">Import</button>
+                            <button class="btn btn-danger" id="resetAllSettingsBtn">Reset all</button>
                         </div>
                         <input type="file" id="importSettingsFile" accept="application/json,.json" style="display:none;">
                     </div>
@@ -1029,7 +1028,7 @@
                     <div class="sett-section-head"><span class="sett-section-icon">⊞</span>Chart Layout</div>
                     <div class="sett-card">
                         <p class="sett-hint-text">Drag charts by their title bar · Resize from any edge or corner · Layout is saved automatically.</p>
-                        <button class="btn btn-secondary" id="resetLayoutBtn" style="width:100%;margin-top:12px;">↺ Reset to Default Layout</button>
+                        <button class="btn btn-secondary" id="resetLayoutBtn" style="width:100%;margin-top:12px;">Reset plot layout</button>
                     </div>
                 </div>
 
@@ -1039,8 +1038,8 @@
         <!-- Report contents modal -->
         <div class="modal-panel" id="reportOptionsPanel">
             <div class="modal-header">
-                <h2>📄 Report contents</h2>
-                <button class="modal-close" id="reportOptionsClose">✕</button>
+                <h2>Report contents</h2>
+                <button class="modal-close" id="reportOptionsClose" aria-label="Close">✕</button>
             </div>
             <div class="modal-content">
                 <div class="rep-presets" id="reportPresets">
@@ -1059,7 +1058,7 @@
                 <p class="sett-hint-text" style="margin-top:12px;">Charts are captured from the live plots, so per-plot colours, ranges and windows carry into the report. The disclaimer and references always stay.</p>
             </div>
             <div class="modal-actions">
-                <button class="btn btn-primary" id="reportGenerateBtn" style="flex:1;">📄 Generate report</button>
+                <button class="btn btn-primary" id="reportGenerateBtn" style="flex:1;">Generate report</button>
                 <button class="btn btn-secondary" id="reportOptionsDone" style="flex:1;">Done</button>
             </div>
         </div>
@@ -1068,8 +1067,8 @@
         <!-- Artifact & ectopic beat correction -->
         <div class="modal-panel" id="artifactPanel">
             <div class="modal-header">
-                <h2>🧹 Artifacts &amp; ectopic beats</h2>
-                <button class="modal-close" id="artifactClose">✕</button>
+                <h2>Artifacts &amp; ectopic beats</h2>
+                <button class="modal-close" id="artifactClose" aria-label="Close">✕</button>
             </div>
             <div class="modal-content">
                 <p class="sett-hint-text" id="artifactTarget"></p>

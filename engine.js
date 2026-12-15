@@ -393,18 +393,41 @@ let currentHistoryView = 'cards'; // 'cards' | 'table'
 let historySelectedIds = new Set();  // rows ticked in the History table (bulk download / re-clean / delete)
 let currentTab = 'record';
 
+// Tab list keyboard: ← / → move between tabs (wrapping), Home / End jump to the first / last; the tab opens on focus
+function initTabKeyboard() {
+    const bar = document.getElementById('tabBar');
+    if (!bar) return;
+    bar.addEventListener('keydown', e => {
+        const tabs = [...bar.querySelectorAll('.tab-btn')];
+        const i = tabs.indexOf(document.activeElement);
+        if (i < 0) return;
+        const j = e.key === 'ArrowRight' ? (i + 1) % tabs.length
+                : e.key === 'ArrowLeft'  ? (i - 1 + tabs.length) % tabs.length
+                : e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 : -1;
+        if (j < 0) return;
+        e.preventDefault();
+        tabs[j].focus();
+        switchTab(tabs[j].dataset.tab);
+    });
+}
+
 function switchTab(tabId) {
     document.querySelectorAll('.tab-btn').forEach(btn => {
-        btn.classList.toggle('is-active', btn.dataset.tab === tabId);
+        const on = btn.dataset.tab === tabId;
+        btn.classList.toggle('is-active', on);
+        btn.setAttribute('aria-selected', on ? 'true' : 'false');
+        btn.tabIndex = on ? 0 : -1;                 // roving tab stop: one Tab press reaches the tab list
     });
     document.querySelectorAll('.tab-panel').forEach(panel => {
         panel.classList.toggle('is-active', panel.id === `tab-${tabId}`);
     });
     currentTab = tabId;
-    if (tabId === 'history')  renderHistory();
-    if (tabId === 'subjects') renderSubjects();
-    if (tabId === 'analyze')  renderAnalyzeTab();
-    if (tabId === 'export')   renderExportTab();
+    const render = { history: renderHistory, subjects: renderSubjects, analyze: renderAnalyzeTab, export: renderExportTab }[tabId];
+    if (render) {
+        const panel = document.getElementById(`tab-${tabId}`);
+        panel?.setAttribute('aria-busy', 'true');        // a thin progress line appears only if loading is slow
+        Promise.resolve(render()).finally(() => panel?.removeAttribute('aria-busy'));
+    }
     if (tabId === 'record') {
         // Plotly cannot measure display:none containers — resize + catch-up once visible again
         requestAnimationFrame(() => {
@@ -793,11 +816,7 @@ async function renderSubjects() {
         if (countEl) countEl.textContent = `${subjects.length} subject${subjects.length !== 1 ? 's' : ''}`;
 
         if (subjects.length === 0) {
-            content.innerHTML = `
-                <div class="history-empty" style="grid-column: 1 / -1;">
-                    <span class="empty-icon">👤</span>
-                    <p>No subjects added yet.<br>Click <strong>+ Add Subject</strong> to get started.</p>
-                </div>`;
+            content.innerHTML = emptyStateHTML('no-subjects', 'grid-column: 1 / -1;');
             return;
         }
 
@@ -821,8 +840,8 @@ async function renderSubjects() {
                         </div>
                     </div>
                     <div class="subject-card-actions">
-                        <button class="session-action-btn" onclick="openSubjectEdit(${s.id})" title="Edit">✏️</button>
-                        <button class="session-action-btn delete" onclick="confirmDeleteSubject(${s.id})" title="Delete">🗑️</button>
+                        <button class="session-action-btn" onclick="openSubjectEdit(${s.id})" title="Edit" aria-label="Edit">${ICON_EDIT}</button>
+                        <button class="session-action-btn delete" onclick="confirmDeleteSubject(${s.id})" title="Delete" aria-label="Delete">${ICON_DELETE}</button>
                     </div>
                 </div>
                 <div class="subject-card-stats">
@@ -1240,8 +1259,7 @@ async function renderExportTab() {
     if (!list) return;
 
     if (filtered.length === 0) {
-        list.innerHTML = `<div class="history-empty" style="padding:60px 20px;">
-            <span class="empty-icon">💾</span><p>No sessions found</p></div>`;
+        list.innerHTML = emptyStateHTML(existing.size ? 'export-filtered' : 'no-sessions', 'padding:48px 20px;');
         updateExportSelectionUI();
         return;
     }
@@ -1423,7 +1441,7 @@ async function exportSelectedZip() {
     const btn    = document.getElementById('exportZipBtn');
     const format = document.getElementById('exportZipFormat').value;
     btn.disabled = true;
-    btn.textContent = '⏳ Packing...';
+    btn.textContent = 'Packing…';
 
     try {
         const allSessions = await loadSessions();
@@ -1589,8 +1607,7 @@ function switchAnalyzeSubtab(name) {
 async function renderTrendsView() {
     const sessions = await loadFilteredAnalyzeSessions();
 
-    const emptyHtml = `<div class="history-empty" style="min-height:160px;">
-        <span class="empty-icon">📊</span><p>No sessions found</p></div>`;
+    const emptyHtml = emptyStateHTML(document.getElementById('analyzeSubjectFilter')?.value ? 'analyze-filtered' : 'no-sessions', 'min-height:160px;');
 
     if (sessions.length === 0) {
         ['analyzeChartSRI','analyzeChartRMSSD','analyzeChartLFHF']
@@ -1610,7 +1627,7 @@ async function renderTrendsView() {
         plot_bgcolor: 'rgba(0,0,0,0)',
         margin: { t: 10, r: 20, l: 55, b: 40 },
         autosize: true,
-        font: { color: chartColor, family: 'Inter, sans-serif', size: 11 },
+        font: { color: chartColor, family: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif', size: 11 },
         xaxis: { showgrid: false, zeroline: false, color: chartColor, type: 'date' },
         yaxis: { showgrid: false, zeroline: false, color: chartColor },
         legend: { bgcolor: 'rgba(0,0,0,0)', font: { size: 11 } },
@@ -1788,7 +1805,7 @@ async function renderComparisonChart() {
         plot_bgcolor:  'rgba(0,0,0,0)',
         margin: { t: 10, r: 20, l: 55, b: 40 },
         autosize: true,
-        font: { color: chartColor, family: 'Inter, sans-serif', size: 11 },
+        font: { color: chartColor, family: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif', size: 11 },
         xaxis: { title: 'Time (s)', showgrid: false, zeroline: false, color: chartColor },
         yaxis: { title: metricLabels[metric], showgrid: false, zeroline: false, color: chartColor },
         legend: { bgcolor: 'rgba(0,0,0,0)', font: { size: 11 } },
@@ -1804,8 +1821,7 @@ async function renderSummaryView() {
 
     const sessions = await loadFilteredAnalyzeSessions();
     if (sessions.length === 0) {
-        content.innerHTML = `<div class="history-empty">
-            <span class="empty-icon">📊</span><p>No sessions found</p></div>`;
+        content.innerHTML = emptyStateHTML(document.getElementById('analyzeSubjectFilter')?.value ? 'analyze-filtered' : 'no-sessions');
         return;
     }
 
@@ -2018,8 +2034,8 @@ async function renderProtocolPickerList() {
             <div class="protocol-option-phases">${formatProtocolPhaseList(p)}</div>
             <div class="protocol-option-meta">${p.phases.length} phases · ${formatPhaseTime(getProtocolTotalSecs(p))}</div>
             <div class="protocol-option-actions">
-                <button class="session-action-btn" onclick="openProtocolEditor(${p.id})" title="Edit">✏️</button>
-                <button class="session-action-btn delete" onclick="confirmDeleteProtocol(${p.id})" title="Delete">🗑️</button>
+                <button class="session-action-btn" onclick="openProtocolEditor(${p.id})" title="Edit" aria-label="Edit">${ICON_EDIT}</button>
+                <button class="session-action-btn delete" onclick="confirmDeleteProtocol(${p.id})" title="Delete" aria-label="Delete">${ICON_DELETE}</button>
                 <button class="btn btn-secondary" style="font-size:11px;padding:4px 10px;min-height:28px;"
                         onclick="selectUserProtocol(${p.id})">
                     ${isRecordingLive() ? (isSel && protocolRunning ? '▶ Restart' : '▶ Start now') : (isSel ? '✓ Selected' : 'Select')}
@@ -2320,7 +2336,7 @@ function updateProtocolRunnerUI() {
 // Update chart themes
 function updateChartThemes() {
     const isLight = document.documentElement.getAttribute('data-theme') === 'light';
-    const textColor = isLight ? '#4b5563' : '#6b7280';
+    const textColor = isLight ? '#5b6874' : '#8b98a6';      // --text-tertiary of each theme
     const bgColor = 'rgba(0,0,0,0)';
 
     const updateLayout = {
@@ -3356,6 +3372,43 @@ function filterAndSortSessions(sessions, overrides = {}) {
     return filtered;
 }
 
+// ── Empty states ─────────────────────────────────────────────────────────
+// Say why a list is empty and offer the action that fills it; buttons carry data-empty-act (handled below)
+const EMPTY_STATES = {
+    'no-sessions':      ['No sessions yet', 'Record one from the Record tab, or import RR files exported by another app.',
+                         [['record', 'Go to Record', 'btn-primary'], ['import', 'Import RR files', 'btn-secondary']]],
+    'filtered':         ['No sessions match these filters', 'Change the search or the filters, or clear them to see every session.',
+                         [['clear', 'Clear filters', 'btn-secondary']]],
+    'no-subjects':      ['No subjects yet', 'Add the people you record to keep their sessions together and compare them over time.',
+                         [['add-subject', 'Add subject', 'btn-primary']]],
+    'analyze-filtered': ['No sessions for this subject', 'Choose another subject or show every session.',
+                         [['clear-analyze', 'Show all sessions', 'btn-secondary']]],
+    'export-filtered':  ['No sessions match these filters', 'Change the filters or clear them to list every session.',
+                         [['clear-export', 'Clear filters', 'btn-secondary']]]
+};
+function emptyStateHTML(kind, style = '') {
+    const [title, text, actions] = EMPTY_STATES[kind];
+    return `<div class="history-empty"${style ? ` style="${style}"` : ''}>
+        <div class="empty-title">${title}</div><p>${text}</p>
+        <div class="empty-actions">${actions.map(([act, label, cls]) =>
+            `<button type="button" class="btn ${cls}" data-empty-act="${act}">${label}</button>`).join('')}</div></div>`;
+}
+document.addEventListener('click', e => {
+    const act = e.target.closest('[data-empty-act]')?.dataset.emptyAct;
+    if (!act) return;
+    const clear = ids => ids.forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+    if (act === 'record') switchTab('record');
+    else if (act === 'import') document.getElementById('importRRFile')?.click();
+    else if (act === 'add-subject') openAddSubjectForm();
+    else if (act === 'clear') { clear(['historySearch', 'tagFilter', 'subjectFilter']); renderHistory(); }
+    else if (act === 'clear-analyze') { clear(['analyzeSubjectFilter']); renderAnalyzeTab(); }
+    else if (act === 'clear-export') { clear(['exportSubjectFilter', 'exportTagFilter']); renderExportTab(); }
+});
+
+// Inline icons for list actions (stroke icons, coloured by the button text)
+const ICON_DOWNLOAD = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11"/><path d="M7.5 10.5L12 15l4.5-4.5"/><path d="M5 19.5h14"/></svg>';
+const ICON_DELETE = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14"/><path d="M10 7V4.5h4V7"/><path d="M7 7l1 12.5h8L17 7"/></svg>';
+const ICON_EDIT = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19l1-4L16 5l3 3L9 18z"/></svg>';
 // Render history
 async function renderHistory() {
     if (currentHistoryView === 'table') { return renderHistoryTable(); } // ← ADD THIS LINE
@@ -3364,12 +3417,7 @@ async function renderHistory() {
         const filtered = filterAndSortSessions(sessions);
 
         if (filtered.length === 0) {
-            historyContent.innerHTML = `
-                <div class="history-empty">
-                    <span class="empty-icon">📊</span>
-                    <p>No sessions found</p>
-                </div>
-            `;
+            historyContent.innerHTML = emptyStateHTML(sessions.length ? 'filtered' : 'no-sessions', 'grid-column: 1 / -1;');
             return;
         }
 
@@ -3390,9 +3438,9 @@ async function renderHistory() {
                         ` : ''}
                     </div>
                     <div class="session-actions">
-                        <button class="session-action-btn open" data-id="${session.id}" title="Open in the Record tab">▶ Open</button>
-                        <button class="session-action-btn download" data-id="${session.id}" title="Download">💾</button>
-                        <button class="session-action-btn delete" data-id="${session.id}" title="Delete">🗑️</button>
+                        <button class="session-action-btn open" data-id="${session.id}" title="Open in the Record tab">Open</button>
+                        <button class="session-action-btn download" data-id="${session.id}" title="Download" aria-label="Download">${ICON_DOWNLOAD}</button>
+                        <button class="session-action-btn delete" data-id="${session.id}" title="Delete" aria-label="Delete">${ICON_DELETE}</button>
                     </div>
                 </div>
                 <div class="session-stats">
@@ -3471,10 +3519,7 @@ async function renderHistoryTable() {
         const filtered = filterAndSortSessions(sessions);
 
         if (filtered.length === 0) {
-            historyTableBody.innerHTML = `
-                <tr><td colspan="12" style="text-align:center; padding:32px; color:var(--text-tertiary);">
-                    No sessions found
-                </td></tr>`;
+            historyTableBody.innerHTML = `<tr><td colspan="12">${emptyStateHTML(sessions.length ? 'filtered' : 'no-sessions')}</td></tr>`;
             updateHistorySelectionBar();
             return;
         }
@@ -3501,9 +3546,9 @@ async function renderHistoryTable() {
                 <td>${tagsHtml}</td>
                 <td class="table-actions">
                     <button class="tbl-btn restore" data-id="${session.id}" title="Restore session">↩️</button>
-                    <button class="tbl-btn download" data-id="${session.id}" title="Download CSV">💾</button>
-                    <button class="tbl-btn edit" data-id="${session.id}" title="Rename session">✏️</button>
-                    <button class="tbl-btn delete" data-id="${session.id}" title="Delete">🗑️</button>
+                    <button class="tbl-btn download" data-id="${session.id}" title="Download CSV" aria-label="Download CSV">${ICON_DOWNLOAD}</button>
+                    <button class="tbl-btn edit" data-id="${session.id}" title="Rename session" aria-label="Rename session">${ICON_EDIT}</button>
+                    <button class="tbl-btn delete" data-id="${session.id}" title="Delete" aria-label="Delete">${ICON_DELETE}</button>
                 </td>
             </tr>`;
         }).join('');
@@ -3684,7 +3729,7 @@ async function bulkDownloadSessions(opts = {}) {
 
     const format = bulkFormatSelect.value;
     bulkDownloadBtn.disabled = true;
-    bulkDownloadBtn.textContent = '⏳ Preparing...';
+    bulkDownloadBtn.textContent = 'Preparing…';
 
     try {
         await ensureJSZip();
@@ -3726,7 +3771,7 @@ async function bulkDownloadSessions(opts = {}) {
         console.log(`✓ Bulk downloaded ${filtered.length} session(s) as .${format} in ZIP`);
     } finally {
         bulkDownloadBtn.disabled = false;
-        bulkDownloadBtn.textContent = '⬇ Download';
+        bulkDownloadBtn.textContent = 'Download';
     }
 }
 
@@ -3989,6 +4034,10 @@ async function importRRFiles(fileList) {
 
 // Event type panel controls
 function openEventTypePanel() {
+    const review = !isConnected;                    // a saved session: list and delete its events, add none
+    eventTypePanel.classList.toggle('event-panel--review', review);
+    const h = eventTypePanel.querySelector('.modal-header h2');
+    if (h) h.textContent = review ? 'Events' : 'Mark event';
     eventTypePanel.classList.add('active');
     eventTypeOverlay.classList.add('active');
     renderAnnotations();
@@ -4029,7 +4078,7 @@ function addEventMarker() {
 // Render annotations list
 function renderAnnotations() {
     if (sessionAnnotations.length === 0) {
-        annotationsList.innerHTML = '<p style="color: var(--text-tertiary); text-align: center; padding: 20px;">No events yet</p>';
+        annotationsList.innerHTML = `<p style="color: var(--text-tertiary); text-align: center; padding: 20px;">${isConnected ? 'No events yet' : 'This session has no events'}</p>`;
         return;
     }
 
@@ -4113,7 +4162,7 @@ const ecgLayout = {
     plot_bgcolor: 'rgba(0,0,0,0)',
     margin: { t: 10, r: 20, l: 50, b: 40 },
     autosize: true,
-    font: { color: chartColor, family: 'Inter, sans-serif' },
+    font: { color: chartColor, family: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif' },
     hovermode: 'closest'
 };
 
@@ -4138,7 +4187,7 @@ const spectrogramLayout = {
     plot_bgcolor:  'rgba(0,0,0,0)',
     margin: { t: 30, r: 20, l: 60, b: 40 },
     autosize: true,
-    font: { color: chartColor, family: 'Inter, sans-serif' },
+    font: { color: chartColor, family: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif' },
     hovermode: 'closest',
     xaxis: { title: 'Time (s)', color: chartColor, showgrid: false, zeroline: false, fixedrange: true },
     yaxis: {
@@ -4455,13 +4504,13 @@ function toggleCinemaMode() {
         controlsPanel.classList.add('hidden');
         statsGrid.classList.add('cinema-mode');
         cinemaToggle.classList.add('active');
-        cinemaIcon.textContent = '📺';
+        cinemaToggle.setAttribute('aria-pressed', 'true');
         cinemaText.textContent = 'Controls';
     } else {
         controlsPanel.classList.remove('hidden');
         statsGrid.classList.remove('cinema-mode');
         cinemaToggle.classList.remove('active');
-        cinemaIcon.textContent = '🎬';
+        cinemaToggle.setAttribute('aria-pressed', 'false');
         cinemaText.textContent = 'Cinema';
     }
 }
@@ -4862,13 +4911,13 @@ function startRecordingTimer() {
     timerInterval = setInterval(() => {
         // Only show time after calibration starts
         if (!calibrationStartTime) {
-            recordingTimer.textContent = '⏱ 00:00';
+            recordingTimer.textContent = '00:00';
             return;
         }
         const elapsed = Math.floor((Date.now() - calibrationStartTime) / 1000);
         const minutes = Math.floor(elapsed / 60);
         const seconds = elapsed % 60;
-        recordingTimer.textContent = `⏱ ${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+        recordingTimer.textContent = `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
     }, 1000);
 }
 
@@ -4878,7 +4927,7 @@ function stopRecordingTimer() {
         timerInterval = null;
     }
     recordingTimer.style.display = 'none';
-    recordingTimer.textContent = '⏱ 00:00';
+    recordingTimer.textContent = '00:00';
 }
 
 // Display-only min/max decimation: keeps peaks/artifacts visible, never touches stored data.
@@ -7642,7 +7691,7 @@ function renderArtifactPanel() {
           marker: { color: '#ef4444', size: 7, symbol: 'x' } }
     ], {
         paper_bgcolor: 'rgba(0,0,0,0)', plot_bgcolor: 'rgba(0,0,0,0)', margin: { t: 8, r: 8, l: 44, b: 30 }, autosize: true,
-        font: { color: fg, family: 'Inter, sans-serif', size: 10 }, showlegend: true,
+        font: { color: fg, family: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif', size: 10 }, showlegend: true,
         legend: { orientation: 'h', y: 1.12, x: 0, bgcolor: 'rgba(0,0,0,0)' },
         xaxis: { title: '', color: fg, showgrid: false, zeroline: false }, yaxis: { title: 'RR (ms)', color: fg, showgrid: false, zeroline: false }
     }, { responsive: true, displayModeBar: false });
@@ -7730,8 +7779,16 @@ function updateSessionBanner() {
     const el = document.getElementById('sessionBanner');
     const hasData = rrIntervals.length > 0 || rawRRIntervals.length > 0;
     const viewing = !isConnected && shownSessionId != null && hasData;
+    if (timestampBtn && !isConnected) {             // saved session: the same button opens its event list
+        timestampBtn.disabled = !viewing;
+        const lbl = timestampBtn.querySelector('.btn-label');
+        if (lbl) lbl.textContent = viewing ? 'Events' : 'Mark event';
+    } else if (timestampBtn) {
+        const lbl = timestampBtn.querySelector('.btn-label');
+        if (lbl) lbl.textContent = 'Mark event';
+    }
     if (resetBtn) {
-        resetBtn.textContent = viewing ? '✕ Close Session' : 'Reset Session';
+        resetBtn.textContent = viewing ? 'Close session' : 'Reset session';
         resetBtn.classList.toggle('btn-danger', !viewing);
         resetBtn.classList.toggle('btn-secondary', viewing);
         resetBtn.title = viewing ? 'Close the saved session (it stays in History)' : 'Clear the data of the current recording';
@@ -7741,18 +7798,19 @@ function updateSessionBanner() {
     if (isConnected) { el.hidden = true; return; }
     if (viewing) {
         const m = shownSessionMeta || {};
-        const source = sessionImportInfo ? `📥 imported (${sessionImportInfo.format || 'file'})`
-                     : sessionDeviceInfo ? `${sessionDeviceInfo.source === 'ppg' ? '⌚' : '🫀'} ${describeRRSource(sessionDeviceInfo)}` : '';
-        const filt = sessionArtifactCfg ? `🧹 ${ARTIFACT_METHODS[sessionArtifactCfg.method]?.label || ''}` : '';
+        const source = sessionImportInfo ? `imported (${sessionImportInfo.format || 'file'})`
+                     : sessionDeviceInfo ? describeRRSource(sessionDeviceInfo) : '';
+        const filt = sessionArtifactCfg ? `artifacts: ${ARTIFACT_METHODS[sessionArtifactCfg.method]?.label || ''}` : '';
         el.className = 'session-banner session-banner--stored';
-        el.innerHTML = `<div class="sb-main"><span class="sb-icon">📂</span><div class="sb-text">
-                <div class="sb-title">Saved session · <b>${escapeHTML(m.name || '')}</b></div>
-                <div class="sb-meta">${[m.subject ? `👤 ${m.subject}` : '', m.startTime ? new Date(m.startTime).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '',
+        el.innerHTML = `<div class="sb-main"><div class="sb-text">
+                <div class="sb-eyebrow">Saved session</div>
+                <div class="sb-title"><b>${escapeHTML(m.name || '')}</b></div>
+                <div class="sb-meta">${[m.subject ? `Subject ${m.subject}` : '', m.startTime ? new Date(m.startTime).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '',
                     formatDuration(m.duration || 0), source, filt].filter(Boolean).map(escapeHTML).join(' · ')}</div></div></div>
             <div class="sb-actions">
-                <button class="btn btn-secondary" data-act="artifacts" type="button">🧹 Artifacts</button>
-                <button class="btn btn-secondary" data-act="report" type="button">📄 Report</button>
-                <button class="btn btn-secondary" data-act="close" type="button">✕ Close</button>
+                <button class="btn btn-secondary" data-act="artifacts" type="button">Artifacts</button>
+                <button class="btn btn-secondary" data-act="report" type="button">Report</button>
+                <button class="btn btn-secondary" data-act="close" type="button">Close</button>
             </div>`;
         el.hidden = false;
         return;
@@ -7766,8 +7824,8 @@ function updateSessionBanner() {
                 <div class="sb-step"><span>4</span><p><b>Disconnect</b> to finish; review it in History, Analyze or Export</p></div>
             </div>
             <div class="sb-actions">
-                <button class="btn btn-secondary" data-act="history" type="button">📋 Open a saved session</button>
-                <button class="btn btn-secondary" data-act="import" type="button">📥 Import RR files</button>
+                <button class="btn btn-secondary" data-act="history" type="button">Open a saved session</button>
+                <button class="btn btn-secondary" data-act="import" type="button">Import RR files</button>
             </div>`;
         el.hidden = false;
         return;
@@ -7927,7 +7985,7 @@ function initCitePanel() {
     copyBtn.addEventListener('click', async () => flash(copyBtn, 'Copied!', await copyTextToClipboard(citationText())));
     const bibBtn = document.getElementById('citeBibBtn');
     bibBtn.addEventListener('click', async () => flash(bibBtn, 'Copied!', await copyTextToClipboard(citationBibTeX())));
-    document.addEventListener('keydown', e => { if (e.key === 'Escape') closeCitePanel(); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeCitePanel(); closeEventTypePanel(); } });
 }
 
 function showCiteAtStartup() {
@@ -7958,6 +8016,7 @@ function prefetchJSZip() {
 (async () => {
     try {
         initCitePanel();
+        initTabKeyboard();
         loadSettings();
         applyAppearance();
         initCustomizationControls();

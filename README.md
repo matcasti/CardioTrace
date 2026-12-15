@@ -263,43 +263,33 @@ The file values are stored as the raw stream and cleaned with the same artifact 
 
 ## User Interface Guide
 
-### Workflow at a glance (2026-11 interface pass)
+### Interface (2026-12 refresh)
 
-- **Context banner** at the top of *Record*: with no data it shows a four-step guide (subject & protocol → connect → mark events → disconnect) plus *Open a saved session* / *Import RR files*; while a saved session is shown it names it (subject, date, duration, sensor, artifact filter) with *Artifacts*, *Report* and *Close*. Live recordings hide it.
-- **Saved vs. live:** with a saved session open, *Reset Session* becomes *Close Session* (no confirmation — the session stays in History), the heart-rate card shows the session mean, and the ECG plot says the ECG is live-only. Empty plots show what to do instead of blank axes.
-- **Export Data card:** *Download* · *Copy* on one row, *Report* (with its ⚙ contents menu as one split button) · *🧹 Artifacts* on the next.
-- **History cards:** the session name is the title, followed by the start date and duration, and an explicit *▶ Open* button; the History badge is hidden when there are no sessions.
-- **Export tab:** header checkbox selects every listed session; *Artifact Correction* is one of the bulk actions.
-- **Notifications** are non-blocking toasts (with a detail list, e.g. per imported file); only destructive actions still ask for confirmation.
+- **Top bar** (stays on screen while scrolling): logo, the five tabs, and on the right *How to cite*, *Settings*, *Theme* and *Cinema*. The tabs are a keyboard tab list: Tab reaches the active tab, ← / → move between tabs, Home / End jump to the first / last. On phones the tabs move to a second row.
+- **Look:** calm slate surfaces in the dark theme (light theme equally styled), one accent colour (Settings → Appearance), sentence-case labels, tabular figures for every live number, the system font (no web fonts are downloaded). Text meets WCAG AA contrast in both themes, every control shows a focus ring, and *Animations* off or the system's *reduce motion* stops all motion.
+- **Context banner** at the top of *Record*: with no data it shows the four steps (subject & protocol → connect → mark events → disconnect) plus *Open a saved session* / *Import RR files*; while a saved session is shown it names it (subject, date, duration, sensor, artifact filter) with *Artifacts*, *Report* and *Close*. Live recordings hide it.
+- **Saved vs. live:** with a saved session open, *Reset session* becomes *Close session* (no confirmation — the session stays in History), *Mark event* becomes *Events* (the session's event list, where events can be deleted; no new events without a live clock), the heart-rate card shows the session mean, and the ECG plot says whether ECG was stored.
+- **Empty lists say why and offer the next step:** *No sessions yet* (Go to Record / Import RR files), *No sessions match these filters* (Clear filters), *No subjects yet* (Add subject).
+- **Notifications** are non-blocking toasts; while a drawer or dialog is open they stay underneath it, so they never cover its buttons. Only destructive actions ask for confirmation.
 - **Analyze / History / Export** show SRI and LF/HF for every session (computed from the clean series when a session never stored them).
-- **Phones:** tab labels stay visible under the icons (hidden only below 330 px).
 
 ### Controls Panel
 
-Three collapsible sections across the top (hidden in Cinema mode):
+Two cards across the top of *Record* (hidden in Cinema mode):
 
-**Connection**
-- `Connect Device` — triggers the browser's BLE device picker
-- `Disconnect` — saves the current session to history then disconnects
-- Status indicator (Not Connected / Calibrating / Connected) with animated dot
-- Signal quality indicator (Excellent / Good / Fair / Poor based on time since last packet)
-- Battery indicator with level bar
-- HR zone badge
-- Data Quality percentage
+**Session strip** (the recorder's front panel)
+- Status light and text (Not Connected / Calibrating / Connected) and the session clock (counts up from the end of calibration)
+- `Connect device` — the browser's Bluetooth device picker; `Disconnect` — saves the session to History, then disconnects
+- `Mark event` (live) / `Events` (saved session) — opens the event drawer; markers appear on the RR and rolling RMSSD plots
+- `Reset session` (prompts) / `Close session` (saved session)
+- Signal quality, battery, heart-rate zone and data quality (share of intervals that passed the artifact filter)
+- Subject and protocol (with *Change* / *Start*), and session tags
 
-**Recording**
-- `Mark Event` — opens the event type panel; timestamped markers appear on RR and Rolling RMSSD charts
-- `Reset Session` — clears all current data (prompts for confirmation)
-- Session timer (counts up from end of calibration)
-- Tag input — add/remove free-form string tags per session
-
-**Export Data**
-- Session name input
-- `Download` — saves CSV or TXT to disk
-- `Copy` — copies to clipboard
-- `Report` — generates a full HTML report in a new tab
-- `RR only` toggle — switches export format to plain-text RR list
-- `Include raw data` toggle — exports unfiltered (pre-rejection) intervals
+**Export this session**
+- Session name
+- `Download` (CSV or TXT) · `Copy` (clipboard)
+- `Report` (printable HTML report; ⚙ chooses its contents) · `Artifacts`
+- `RR only` (plain-text RR list), `Include raw data` (unfiltered intervals), `ECG file` (stored ECG as a separate CSV)
 
 ### Stats Grid
 

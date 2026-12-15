@@ -823,6 +823,7 @@ def storage_blocked_by_the_browser(b, base):
     check(not p.evaluate(CITE_OPEN), 'closing it with the box ticked does not fail')
     p.evaluate("setThemeMode('light')"); p.wait_for_timeout(100)
     check(p.evaluate("getThemeMode()") == 'dark', 'changing the theme does not fail (it just is not remembered)')
+    p.evaluate("appSettings.calibrationSecs = 1")   # the test settings cannot be pre-stored here: shorten the 8 s default calibration
     a.connect(1800)
     for _ in range(4): p.evaluate("__ble.hr([800],70)"); p.wait_for_timeout(80)
     check(p.evaluate("rrIntervals.length") >= 3, 'recording works')
@@ -859,6 +860,7 @@ def restored_session_event_deletion(b, base):
         return await saveSession({startTime:Date.now(),filename:'ev',rrIntervals:rr,timestamps:ts,rawRRIntervals:rr,rawTimestamps:ts,
             eventMarkers:[A,B], annotations:[{...B},{...A}], tags:[], avgRR:800, rmssd:0}); }""")
     p.evaluate(f"restoreSession({sid})"); p.wait_for_timeout(800)
+    p.click('#timestampBtn'); p.wait_for_timeout(450)        # the Events drawer of the saved session
     first = p.inner_text('#annotationsList .annotation-item')
     p.click('#annotationsList .annotation-delete'); p.wait_for_timeout(300)
     left = p.evaluate("eventMarkers.map(e=>e.type)")
@@ -914,6 +916,81 @@ def ecg_store_migration(b, base):
     p.evaluate(f"deleteSession({sid})")
     left = p.evaluate("new Promise(r => { const q = db.transaction('ecg').objectStore('ecg').count(); q.onsuccess = () => r(q.result); })")
     check(left == 0, f'deleting a session also deletes its ECG blocks ({left} left)')
+    check(not a.errors, f'no errors {a.errors[:1]}'); a.close()
+
+# ───────────────────────────── Interface refresh (2026-12) ─────────────────────────────
+@test
+def ui_refresh_navigation(b, base):
+    "Compact top bar; tabs are an ARIA tablist driven by the keyboard; icon buttons are named; no all-caps labels"
+    a = App(b, base, 1280, 800); p = a.open()
+    h = p.evaluate("document.querySelector('.topbar').getBoundingClientRect().height")
+    check(h <= 72, f'the top bar is compact ({h:.0f} px)')
+    check(p.get_attribute('#tabBar', 'role') == 'tablist' and p.evaluate("[...document.querySelectorAll('.tab-btn')].every(t => t.getAttribute('role') === 'tab' && t.getAttribute('aria-controls'))"),
+          'tabs are a tablist of tabs that name their panels')
+    p.focus('.tab-btn[data-tab="record"]'); p.keyboard.press('ArrowRight'); p.wait_for_timeout(150)
+    check(p.evaluate("currentTab") == 'history' and p.evaluate("document.activeElement.dataset.tab") == 'history'
+          and p.get_attribute('.tab-btn[data-tab="history"]', 'aria-selected') == 'true', 'ArrowRight moves to and opens History')
+    p.keyboard.press('End'); p.wait_for_timeout(150)
+    check(p.evaluate("currentTab") == 'export' and p.evaluate("[...document.querySelectorAll('.tab-btn')].filter(t => t.tabIndex === 0).length") == 1,
+          'End opens Export; only the active tab is in the Tab order')
+    p.keyboard.press('Home'); p.wait_for_timeout(150)
+    check(p.evaluate("currentTab") == 'record', 'Home returns to Record')
+    unnamed = p.evaluate("[...document.querySelectorAll('.topbar button')].filter(b => !(b.getAttribute('aria-label') || b.innerText.trim())).map(b => b.id)")
+    check(not unnamed, f'every top-bar button has an accessible name {unnamed}')
+    caps = p.evaluate("[...document.querySelectorAll('.btn, .section-title, .stat-label, .tab-btn, .chart-title, .session-stat-label')].filter(e => getComputedStyle(e).textTransform === 'uppercase').length")
+    check(caps == 0, f'labels and buttons are not forced to all caps ({caps})')
+    check(not a.errors, f'no errors {a.errors[:1]}'); a.close()
+
+@test
+def ui_refresh_record_layout(b, base):
+    "Record tab: the session strip holds status, clock, actions and context; numbers and plots are visible without scrolling"
+    a = App(b, base, 1440, 900); p = a.open()
+    inside = p.evaluate("['status','recordingTimer','connectBtn','timestampBtn','changeSubjectBtn','changeProtocolBtn','tagInput'].filter(id => !document.getElementById(id).closest('.session-strip'))")
+    check(not inside, f'status, clock, main actions, subject, protocol and tags are in the session strip {inside}')
+    sid = p.evaluate(SESSION, {'n': 700, 'name': 'Layout'})
+    p.evaluate(f"restoreSession({sid})"); p.wait_for_timeout(900)
+    r = p.evaluate("({stats: document.querySelector('.stats-grid').getBoundingClientRect().top, grid: document.getElementById('chartsGrid').getBoundingClientRect().top})")
+    check(r['stats'] < 600 and r['grid'] < 900, f"numbers and the first plots are above the fold at 1440×900 {r}")
+    p.click('#cinemaToggle'); p.wait_for_timeout(200)
+    check(p.evaluate("getComputedStyle(document.getElementById('controlsPanel')).display") == 'none' and p.get_attribute('#cinemaToggle', 'aria-pressed') == 'true',
+          'Cinema hides the whole control area and says it is on')
+    check(not a.errors, f'no errors {a.errors[:1]}'); a.close()
+
+@test
+def ui_refresh_states(b, base):
+    "Empty states lead somewhere; the events of a saved session can be reviewed; toasts never block a drawer"
+    a = App(b, base); p = a.open()
+    p.evaluate("switchTab('history')"); p.wait_for_timeout(300)
+    t = p.inner_text('#historyContent')
+    check('No sessions yet' in t and p.locator('#historyContent [data-empty-act="import"]').count() == 1 and p.locator('#historyContent [data-empty-act="record"]').count() == 1,
+          'History with no sessions explains it and offers Import and Record')
+    p.click('#historyContent [data-empty-act="record"]'); p.wait_for_timeout(200)
+    check(p.evaluate("currentTab") == 'record', 'the Record action opens the Record tab')
+    p.evaluate(SESSION, {'n': 60, 'name': 'Tagged', 'tags': ['rest']}); p.evaluate("updateHistoryBadge()"); p.wait_for_timeout(200)
+    p.evaluate("switchTab('history')"); p.wait_for_timeout(300)
+    p.fill('#historySearch', 'nothing-matches-this'); p.dispatch_event('#historySearch', 'input'); p.wait_for_timeout(400)
+    check('No sessions match' in p.inner_text('#historyContent'), 'a search that matches nothing says so')
+    p.click('#historyContent [data-empty-act="clear"]'); p.wait_for_timeout(400)
+    check(p.input_value('#historySearch') == '' and 'Tagged' in p.inner_text('#historyContent'), 'Clear filters brings the sessions back')
+    p.evaluate("switchTab('subjects')"); p.wait_for_timeout(300)
+    check(p.locator('#subjectsContent [data-empty-act="add-subject"]').count() == 1, 'Subjects with none offers to add one')
+    p.evaluate("switchTab('record')")
+    p.evaluate("notify('Persistent problem for this test', 'error', { persist: true })")
+    p.click('#citeBtn'); p.wait_for_timeout(450)
+    p.click('#citeDoneBtn', timeout=3000); p.wait_for_timeout(200)
+    check(not p.evaluate("document.getElementById('citePanel').classList.contains('active')"), 'a persistent toast does not block the buttons of an open drawer')
+    sid = p.evaluate("""async()=>{ const rr=[],ts=[]; for(let i=0;i<60;i++){rr.push(800);ts.push(0.8*(i+1));}
+        return await saveSession({startTime:Date.now(),filename:'ev2',rrIntervals:rr,timestamps:ts,rawRRIntervals:rr,rawTimestamps:ts,
+            eventMarkers:[{time:5,type:'Stand'}], annotations:[{time:5,type:'Stand'}], tags:[], avgRR:800, rmssd:0}); }""")
+    p.evaluate(f"restoreSession({sid})"); p.wait_for_timeout(700)
+    check(not p.evaluate("document.getElementById('timestampBtn').disabled") and 'Events' in p.inner_text('#timestampBtn'), 'a saved session offers its Events')
+    p.click('#timestampBtn'); p.wait_for_timeout(450)
+    check(p.evaluate("document.getElementById('eventTypePanel').classList.contains('event-panel--review')")
+          and not p.is_visible('#eventTypeSelector') and p.is_visible('#annotationsList .annotation-item'),
+          'the Events drawer of a saved session lists its events and cannot add new ones')
+    p.keyboard.press('Escape'); p.wait_for_timeout(300)
+    p.click('#sessionBanner [data-act="close"]'); p.wait_for_timeout(300)
+    check(p.evaluate("document.getElementById('timestampBtn').disabled"), 'closing the saved session disables Events again')
     check(not a.errors, f'no errors {a.errors[:1]}'); a.close()
 
 def main():
