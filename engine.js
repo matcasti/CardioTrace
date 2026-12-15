@@ -261,6 +261,7 @@ function initGrid() {
         column: 12,
         cellHeight: 70,
         margin: 10,
+        oneColumnSize: 784,   // the grid is 16 px wider than the page column (it bleeds by half a gap): keep one column up to an 800 px window
         animate: true,
         float: false,
         resizable: { handles: 'e,se,s,sw,w' },
@@ -570,12 +571,14 @@ function applyThemeMode(mode) {
         : mode;
     if (eff === 'light') document.documentElement.setAttribute('data-theme', 'light');
     else document.documentElement.removeAttribute('data-theme');
+    if (typeof appSettings !== 'undefined' && appSettings) updateAccentTokens();
 }
 function setThemeMode(mode) {
     lsSet('theme', mode);
     applyThemeMode(mode);
     updateChartThemes();
     syncCustomControls();
+    if (typeof currentTab !== 'undefined' && currentTab === 'analyze') renderAnalyzeTab();
 }
 function toggleTheme() {
     const isLight = document.documentElement.getAttribute('data-theme') === 'light';
@@ -703,7 +706,7 @@ async function renderSubjectPickerList() {
     const anonSelected = currentSubjectId === null;
     let html = `
         <div class="subject-option ${anonSelected ? 'selected' : ''}" data-sid="">
-            <div class="subject-option-icon">👤</div>
+            <div class="subject-option-icon"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5"/></svg></div>
             <div class="subject-option-info">
                 <div class="subject-option-name">Anonymous</div>
                 <div class="subject-option-sub">No subject assigned</div>
@@ -716,7 +719,7 @@ async function renderSubjectPickerList() {
         const isSel = currentSubjectId === s.id;
         html += `
             <div class="subject-option ${isSel ? 'selected' : ''}" data-sid="${s.id}">
-                <div class="subject-option-icon" style="background:rgba(99,102,241,0.15);color:var(--accent-primary);font-weight:800;font-size:15px;">
+                <div class="subject-option-icon" style="font-weight:700;font-size:15px;">
                     ${escapeHTML(s.name.charAt(0).toUpperCase())}
                 </div>
                 <div class="subject-option-info">
@@ -864,7 +867,7 @@ async function renderSubjects() {
                 </div>
                 <button class="btn subject-select-btn ${isActive ? 'btn-active-subject' : 'btn-secondary'}"
                         data-sid="${s.id}">
-                    ${isActive ? '● Active Subject' : 'Set as Active Subject'}
+                    ${isActive ? '● Active subject' : 'Set as active subject'}
                 </button>
             </div>`;
         }).join('');
@@ -1270,7 +1273,7 @@ async function renderExportTab() {
         const sriClass = sriClassOf(sriVal);
         const tags     = (s.tags || []).map(t => `<span class="session-tag">${escapeHTML(t)}</span>`).join('');
         const subHtml  = s.subjectName && s.subjectName !== 'Anonymous'
-            ? `<span class="session-subject-chip" style="font-size:11px;">👤 ${escapeHTML(s.subjectName)}</span>`
+            ? `<span class="session-subject-chip" style="font-size:11px;">${escapeHTML(s.subjectName)}</span>`
             : `<span style="color:var(--text-tertiary)">—</span>`;
 
         return `
@@ -1280,7 +1283,7 @@ async function renderExportTab() {
             </td>
             <td class="export-col-name">
                 <div class="export-session-name">${escapeHTML(s.filename || 'polar-h10-data')}</div>
-                ${s.protocolName ? `<span class="export-proto-tag">🔬 ${escapeHTML(s.protocolName)}</span>` : ''}
+                ${s.protocolName ? `<span class="export-proto-tag">${escapeHTML(s.protocolName)}</span>` : ''}
             </td>
             <td class="export-col-subject">${subHtml}</td>
             <td class="export-col-date">${formatDate(s.startTime || s.date)}</td>
@@ -1369,7 +1372,7 @@ async function exportSelectedSummaryCSV() {
     if (exportSelectedIds.size === 0) return;
     const btn = document.getElementById('exportSummaryBtn');
     btn.disabled = true;
-    btn.textContent = '⏳ Computing...';
+    btn.textContent = 'Computing…';
 
     try {
         const [allSessions, subjects] = await Promise.all([loadSessions(), loadSubjects()]);
@@ -1482,7 +1485,7 @@ async function exportSelectedJSON() {
     if (exportSelectedIds.size === 0) return;
     const btn = document.getElementById('exportJsonBtn');
     btn.disabled = true;
-    btn.textContent = '⏳ Building...';
+    btn.textContent = 'Building…';
 
     try {
         const [allSessions, subjects] = await Promise.all([loadSessions(), loadSubjects()]);
@@ -1633,9 +1636,9 @@ async function renderTrendsView() {
         plot_bgcolor: 'rgba(0,0,0,0)',
         margin: { t: 10, r: 20, l: 55, b: 40 },
         autosize: true,
-        font: { color: chartColor, family: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif', size: 11 },
-        xaxis: { showgrid: false, zeroline: false, color: chartColor, type: 'date' },
-        yaxis: { showgrid: false, zeroline: false, color: chartColor },
+        font: { color: plotTextColor(), family: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif', size: 11 },
+        xaxis: { showgrid: false, zeroline: false, color: plotTextColor(), type: 'date' },
+        yaxis: { showgrid: false, zeroline: false, color: plotTextColor() },
         legend: { bgcolor: 'rgba(0,0,0,0)', font: { size: 11 } },
         hovermode: 'closest'
     };
@@ -1680,6 +1683,13 @@ async function renderTrendsView() {
             }
         });
         return traces;
+    }
+
+    // A single session (or several on one day) would zoom the date axis to milliseconds: keep at least an hour around them
+    const allX = sessions.map(s => s.startTime || s.timestamp).filter(isFinite);
+    if (allX.length) {
+        const lo = Math.min(...allX), hi = Math.max(...allX), pad = Math.max((hi - lo) * 0.05, 30 * 60 * 1000);
+        baseLayout.xaxis = { ...baseLayout.xaxis, range: [new Date(lo - pad), new Date(hi + pad)] };
     }
 
     Plotly.react('analyzeChartSRI',
@@ -1816,9 +1826,9 @@ async function renderComparisonChart() {
         plot_bgcolor:  'rgba(0,0,0,0)',
         margin: { t: 10, r: 20, l: 55, b: 40 },
         autosize: true,
-        font: { color: chartColor, family: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif', size: 11 },
-        xaxis: { title: 'Time (s)', showgrid: false, zeroline: false, color: chartColor },
-        yaxis: { title: metricLabels[metric], showgrid: false, zeroline: false, color: chartColor },
+        font: { color: plotTextColor(), family: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif', size: 11 },
+        xaxis: { title: 'Time (s)', showgrid: false, zeroline: false, color: plotTextColor() },
+        yaxis: { title: metricLabels[metric], showgrid: false, zeroline: false, color: plotTextColor() },
         legend: { bgcolor: 'rgba(0,0,0,0)', font: { size: 11 } },
         hovermode: 'x unified'
     }, { responsive: true, displayModeBar: false });
@@ -2304,7 +2314,7 @@ function advanceProtocolPhase() {
         panel.style.display = '';
         panel.innerHTML = `
             <div class="protocol-runner-complete">
-                <span class="protocol-complete-icon">✅</span>
+                <span class="protocol-complete-icon"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16 9.8"/></svg></span>
                 <span class="protocol-complete-text">Protocol complete — recording continues</span>
                 <button class="btn btn-secondary protocol-runner-btn"
                         onclick="document.getElementById('protocolRunnerPanel').style.display='none'">Dismiss</button>
@@ -2366,6 +2376,8 @@ function updateChartThemes() {
     applyAllChartPrefs(updateLayout);
     // Re-render charts that have theme-sensitive annotations
     if (rrIntervals.length > 1) updatePoincareChart();
+    if (rrIntervals.length > 0) updateHRChart();
+    if (rrIntervals.length > 1) { updateRRChartWithMarkers(); updateRollingRMSSD(); }
 }
 
 // Calculate HR zones
@@ -3300,7 +3312,13 @@ function notify(text, kind = 'info', opt = {}) {
     const el = document.createElement('div');
     el.className = `toast toast--${kind}`;
     el.setAttribute('role', kind === 'error' || kind === 'warn' ? 'alert' : 'status');
-    const icon = { info: 'ℹ️', success: '✅', warn: '⚠️', error: '⛔' }[kind] || 'ℹ️';
+    const ICONS = {
+        info:    '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.5v.5"/>',
+        success: '<circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16 9.8"/>',
+        warn:    '<path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17v.5"/>',
+        error:   '<circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6"/>'
+    };
+    const icon = `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICONS[kind] || ICONS.info}</svg>`;
     const detail = (opt.detail || []).filter(Boolean);
     el.innerHTML = `<span class="toast-icon">${icon}</span><div class="toast-body"><div class="toast-text">${escapeHTML(text)}</div>` +
         (detail.length ? `<ul class="toast-detail">${detail.map(l => `<li>${escapeHTML(l)}</li>`).join('')}</ul>` : '') +
@@ -3419,6 +3437,8 @@ document.addEventListener('click', e => {
 // Inline icons for list actions (stroke icons, coloured by the button text)
 const ICON_DOWNLOAD = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11"/><path d="M7.5 10.5L12 15l4.5-4.5"/><path d="M5 19.5h14"/></svg>';
 const ICON_DELETE = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14"/><path d="M10 7V4.5h4V7"/><path d="M7 7l1 12.5h8L17 7"/></svg>';
+const ICON_OPEN = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 5h5v5"/><path d="M19 5l-8 8"/><path d="M17 14v5H5V7h5"/></svg>';
+const ICON_SLIDERS = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 12h3M11 12h9M4 17h11M19 17h1"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="17" r="2"/></svg>';
 const ICON_EDIT = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19l1-4L16 5l3 3L9 18z"/></svg>';
 // Render history
 async function renderHistory() {
@@ -3438,10 +3458,10 @@ async function renderHistory() {
                     <div class="session-info">
                         <div class="session-date">${escapeHTML(session.filename || 'polar-h10-data')}</div>
                         <div class="session-time">${formatDate(session.startTime || session.date)} · ${formatDuration(session.duration)}</div>
-                        ${session.subjectName && session.subjectName !== 'Anonymous' ? `<div class="session-subject-chip">👤 ${escapeHTML(session.subjectName)}</div>` : ''}
-                        ${session.importedFrom ? `<div class="session-source-chip" title="${escapeHTML(session.importedFrom.format || '')}">📥 Imported · ${escapeHTML(session.importedFrom.filename || '')}</div>`
-                          : session.device ? `<div class="session-source-chip">${session.device.source === 'ppg' ? '⌚' : '🫀'} ${escapeHTML(describeRRSource(session.device))}</div>` : ''}
-                        ${session.artifactFilter?.appliedAt ? `<div class="session-source-chip" title="${escapeHTML(describeArtifactCfg(session.artifactFilter))}">🧹 ${escapeHTML(ARTIFACT_METHODS[session.artifactFilter.method]?.label || '')}</div>` : ''}
+                        ${session.subjectName && session.subjectName !== 'Anonymous' ? `<div class="session-subject-chip">${escapeHTML(session.subjectName)}</div>` : ''}
+                        ${session.importedFrom ? `<div class="session-source-chip" title="${escapeHTML(session.importedFrom.format || '')}">Imported · ${escapeHTML(session.importedFrom.filename || '')}</div>`
+                          : session.device ? `<div class="session-source-chip">${escapeHTML(describeRRSource(session.device))}</div>` : ''}
+                        ${session.artifactFilter?.appliedAt ? `<div class="session-source-chip" title="${escapeHTML(describeArtifactCfg(session.artifactFilter))}">Cleaned · ${escapeHTML(ARTIFACT_METHODS[session.artifactFilter.method]?.label || '')}</div>` : ''}
                         ${session.tags && session.tags.length > 0 ? `
                             <div class="session-tags">
                                 ${session.tags.map(tag => `<span class="session-tag">${escapeHTML(tag)}</span>`).join('')}
@@ -3556,7 +3576,7 @@ async function renderHistoryTable() {
                 <td>${session.eventMarkers?.length || 0}</td>
                 <td>${tagsHtml}</td>
                 <td class="table-actions">
-                    <button class="tbl-btn restore" data-id="${session.id}" title="Restore session">↩️</button>
+                    <button class="tbl-btn restore" data-id="${session.id}" title="Open this session" aria-label="Open this session">${ICON_OPEN}</button>
                     <button class="tbl-btn download" data-id="${session.id}" title="Download CSV" aria-label="Download CSV">${ICON_DOWNLOAD}</button>
                     <button class="tbl-btn edit" data-id="${session.id}" title="Rename session" aria-label="Rename session">${ICON_EDIT}</button>
                     <button class="tbl-btn delete" data-id="${session.id}" title="Delete" aria-label="Delete">${ICON_DELETE}</button>
@@ -4164,6 +4184,8 @@ const plotConfig = {
 
 // Initialize charts
 const chartColor = getComputedStyle(document.documentElement).getPropertyValue('--text-tertiary');
+// Plot text for the theme in use now (chartColor is the one at start-up)
+function plotTextColor() { return document.documentElement.getAttribute('data-theme') === 'light' ? '#5b6874' : '#8b98a6'; }
 
 const ecgLayout = {
     title: '',
@@ -6080,26 +6102,36 @@ function updateRRChartWithMarkers() {
     const [wx, wy] = sliceWindow('rr', timestamps, rrIntervals);   // optional per-plot time window
     const [dx, dy] = decimateXY(wx, wy);                            // timestamps are monotonic: no sort needed
 
-    const shapes = eventMarkers.map(event => ({
-        type: 'line',
-        x0: event.time, x1: event.time,
-        y0: 0, y1: 0.95,
-        yref: 'paper',
-        line: { color: '#22d3ee', width: 2, dash: 'dot' }
-    }));
-
-    const annotations = eventMarkers.map(event => ({
-        x: event.time, y: 1,
-        yref: 'paper',
-        text: event.type,
-        showarrow: false,
-        font: { size: 10, color: '#22d3ee' },
-        bgcolor: 'rgba(34, 211, 238, 0.1)',
-        borderpad: 4,
-        yshift: 10
-    }));
+    const { shapes, annotations } = eventMarkerLayers(dx);
 
     Plotly.update('rrChart', { x: [dx], y: [dy] }, { shapes, annotations }, [0]);
+}
+
+// Event markers drawn on a time plot: a dotted line and a label. Labels of events close together are stacked
+// instead of printed on top of each other, and their colour keeps 4.5:1 in both themes.
+function eventMarkerLayers(xs) {
+    const light = document.documentElement.getAttribute('data-theme') === 'light';
+    const ink = light ? '#0e7490' : '#22d3ee';
+    const span = xs && xs.length > 1 ? Math.max(1e-9, xs[xs.length - 1] - xs[0]) : 1;
+    const sorted = eventMarkers.map((e, i) => ({ e, i })).sort((a, b) => a.e.time - b.e.time);
+    const level = new Array(eventMarkers.length).fill(0);
+    let lastAt = [-Infinity, -Infinity, -Infinity];
+    for (const { e, i } of sorted) {
+        let l = 0;
+        while (l < 2 && e.time - lastAt[l] < span * 0.12) l++;
+        level[i] = l; lastAt[l] = e.time;
+    }
+    const shapes = eventMarkers.map(event => ({
+        type: 'line', x0: event.time, x1: event.time, y0: 0, y1: 0.95, yref: 'paper',
+        line: { color: ink, width: 1.5, dash: 'dot' }
+    }));
+    const annotations = eventMarkers.map((event, i) => ({
+        x: event.time, y: 1, yref: 'paper', text: escapeHTML(event.type), showarrow: false,
+        font: { size: 10, color: ink }, bgcolor: light ? 'rgba(255,255,255,0.92)' : 'rgba(20,28,36,0.92)',
+        bordercolor: light ? 'rgba(14,116,144,0.35)' : 'rgba(34,211,238,0.35)', borderwidth: 1, borderpad: 3,
+        yshift: 10 - level[i] * 18
+    }));
+    return { shapes, annotations };
 }
 
 // Update rolling RMSSD
@@ -6160,24 +6192,7 @@ function updateRollingRMSSD() {
     const [wx, wy] = sliceWindow('rollingRMSSD', rollingRMSSDTimes, rollingRMSSD);
     const [dx, dy] = decimateXY(wx, wy);
 
-    const shapes = eventMarkers.map(event => ({
-        type: 'line',
-        x0: event.time, x1: event.time,
-        y0: 0, y1: 0.95,
-        yref: 'paper',
-        line: { color: '#22d3ee', width: 2, dash: 'dot' }
-    }));
-
-    const annotations = eventMarkers.map(event => ({
-        x: event.time, y: 1,
-        yref: 'paper',
-        text: event.type,
-        showarrow: false,
-        font: { size: 10, color: '#22d3ee' },
-        bgcolor: 'rgba(34, 211, 238, 0.1)',
-        borderpad: 4,
-        yshift: 10
-    }));
+    const { shapes, annotations } = eventMarkerLayers(dx);
 
     Plotly.update('rollingRMSSDChart', { x: [dx], y: [dy] }, { shapes, annotations }, [0]);
 }
@@ -6311,22 +6326,39 @@ function updateHRChart() {
     if (placeholder) placeholder.remove();
     el.classList.remove('chart-blurred');
 
+    const [wx, wy] = sliceWindow('hr', hrTimes, hrValues);
+    const [hx, hy] = decimateXY(wx, wy);
+
+    // The y axis follows the heart rate (unless the user fixed it), not the 0–220 bpm span of the five zones,
+    // which flattened the trace and stacked the zone names on top of each other
+    const pref = chartPref('hr');
+    let yLo, yHi;
+    if (pref.yMode === 'fixed' && isFinite(pref.yMin) && isFinite(pref.yMax) && pref.yMin !== null && pref.yMax !== null && pref.yMin < pref.yMax) {
+        yLo = pref.yMin; yHi = pref.yMax;
+    } else {
+        let lo = Infinity, hi = -Infinity;
+        for (const v of hy) if (isFinite(v)) { if (v < lo) lo = v; if (v > hi) hi = v; }
+        if (!isFinite(lo)) { lo = 50; hi = 100; }
+        const pad = Math.max(8, (hi - lo) * 0.15);
+        yLo = Math.max(0, Math.floor(lo - pad)); yHi = Math.ceil(hi + pad);
+    }
     const shapes = zoneBPMs.slice(0,5).map((low, i) => ({
         type: 'rect', xref: 'paper', yref: 'y',
         x0: 0, x1: 1, y0: low, y1: zoneBPMs[i+1],
         fillcolor: zoneColors[i], line: { width: 0 }, layer: 'below'
     }));
-
-    const annotations = zoneNames.map((name, i) => ({
-        xref: 'paper', yref: 'y',
-        x: 0.005, y: (zoneBPMs[i] + zoneBPMs[i+1]) / 2,
-        text: name, showarrow: false,
-        font: { size: 10, color: 'rgba(156,163,175,0.65)' }, xanchor: 'left'
-    }));
-
-    const [wx, wy] = sliceWindow('hr', hrTimes, hrValues);
-    const [hx, hy] = decimateXY(wx, wy);
-    Plotly.update('hrChart', { x: [hx], y: [hy] }, { shapes, annotations }, [0]);
+    // A zone is named only where enough of its band is on screen for the name to fit
+    const annotations = [];
+    zoneNames.forEach((name, i) => {
+        const a = Math.max(zoneBPMs[i], yLo), b = Math.min(zoneBPMs[i+1], yHi);
+        if (b - a < (yHi - yLo) * 0.14) return;
+        annotations.push({
+            xref: 'paper', yref: 'y', x: 0.005, y: b, yanchor: 'top', yshift: -2,   // top of the band: the trace rarely runs there
+            text: name, showarrow: false,
+            font: { size: 10, color: plotTextColor() }, xanchor: 'left'
+        });
+    });
+    Plotly.update('hrChart', { x: [hx], y: [hy] }, { shapes, annotations, 'yaxis.range': [yLo, yHi], 'yaxis.autorange': false }, [0]);
 }
 
 // ── RMSSD/SDNN ratio chart (descriptive; no autonomic interpretation) ─
@@ -6517,7 +6549,7 @@ async function generatePDFReport() {
     }
 
     reportBtn.disabled = true;
-    reportBtn.textContent = '⏳ Building...';
+    reportBtn.textContent = 'Building…';
 
     try {
         // ── Capture chart images ─────────────────────────────────────────────
@@ -7021,7 +7053,7 @@ ${reportOn('references') ? `<!-- ── REFERENCE RANGES ───────�
         notify('Report generation failed — see the browser console for details.', 'error');
     } finally {
         reportBtn.disabled = false;
-        reportBtn.textContent = '📄 Report';
+        reportBtn.textContent = 'Report';
     }
 }
 
@@ -7159,6 +7191,54 @@ function hexToRgbStr(hex) {
     return `${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}`;
 }
 
+// ── Accent colours that stay legible ─────────────────────────────────────────
+// Each preset is a mid-tone; used as is, text in that colour (or white text on it) can fall below WCAG AA in one of the
+// two themes (amber on white, white on teal…). These tokens are derived per theme: *-ink is the accent pushed towards the
+// text colour until it reaches 4.6:1 on every surface it is drawn on; --accent-fill / --on-accent pair a button colour
+// with white or near-black text, whichever reaches 4.6:1 with the least change to the accent.
+function _hexRgb(h) { const n = parseInt(h.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
+function _rgbHex(c) { return '#' + c.map(v => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')).join(''); }
+function _mix(a, b, t) { return a.map((v, i) => v + (b[i] - v) * t); }
+function _lum(c) { const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); }
+function contrastRatio(a, b) { const x = _lum(a), y = _lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); }
+function legibleInk(hex, light) {
+    const acc = _hexRgb(hex), toward = light ? [0, 0, 0] : [255, 255, 255];
+    const surfaces = (light ? ['#ffffff', '#f4f7f9', '#eef2f5'] : ['#0d1319', '#141c24', '#1a2430']).map(_hexRgb);
+    // what accent text often sits on: the accent's own tint over the second surface
+    surfaces.push(_mix(surfaces[1], acc, light ? 0.14 : 0.22));
+    for (let t = 0; t <= 1; t += 0.02) {
+        const c = _mix(acc, toward, t);
+        if (surfaces.every(s => contrastRatio(c, s) >= 4.6)) return _rgbHex(c);
+    }
+    return light ? '#121a22' : '#e8eef4';
+}
+function accentFillPair(hex) {
+    const acc = _hexRgb(hex), white = [255, 255, 255], dark = [13, 19, 25];
+    for (let t = 0; t <= 0.3; t += 0.02) {                     // white text on a slightly darker accent…
+        const f = _mix(acc, [0, 0, 0], t);
+        if (contrastRatio(white, f) >= 4.6) return { fill: _rgbHex(f), on: '#ffffff' };
+    }
+    for (let t = 0; t <= 0.3; t += 0.02) {                     // …or dark text on a slightly lighter one (amber, teal, mono)
+        const f = _mix(acc, white, t);
+        if (contrastRatio(dark, f) >= 4.6) return { fill: _rgbHex(f), on: '#0d1319' };
+    }
+    return { fill: _rgbHex(_mix(acc, [0, 0, 0], 0.5)), on: '#ffffff' };
+}
+function updateAccentTokens() {
+    const a = (appSettings && appSettings.appearance) || {};
+    const pr = ACCENT_PRESETS[a.accent] || ACCENT_PRESETS.indigo;
+    const light = document.documentElement.getAttribute('data-theme') === 'light';
+    const root = document.documentElement.style;
+    const ink = legibleInk(pr.p, light), pair = accentFillPair(pr.p);
+    root.setProperty('--accent-ink',  ink);
+    root.setProperty('--accent2-ink', legibleInk(pr.s, light));
+    root.setProperty('--accent3-ink', legibleInk(pr.t, light));
+    root.setProperty('--accent-line', ink);
+    root.setProperty('--focus',       ink);
+    root.setProperty('--accent-fill', pair.fill);
+    root.setProperty('--on-accent',   pair.on);
+}
+
 function applyAppearance() {
     const a = appSettings.appearance;
     const pr = ACCENT_PRESETS[a.accent] || ACCENT_PRESETS.indigo;
@@ -7174,6 +7254,7 @@ function applyAppearance() {
     document.body.classList.toggle('no-fx',     a.effects === false);
     document.body.classList.toggle('no-motion', a.motion  === false);
     document.body.classList.toggle('no-sri',    appSettings.showSRI === false);
+    updateAccentTokens();
 }
 
 // Reflect appSettings into the Settings-panel controls
@@ -7417,9 +7498,9 @@ function chartMenuHTML(key) {
     const m = CHART_META[key];
     return `<div class="cp-title">${m.label}</div>
         <div class="cp-menu">
-            <button type="button" data-dl="png">🖼️ PNG image<span>${appSettings.exportLight !== false ? 'white background' : 'as shown'}</span></button>
-            <button type="button" data-dl="svg">✒️ SVG vector<span>for journals</span></button>
-            <button type="button" data-dl="csv">📄 CSV data<span>plotted values</span></button>
+            <button type="button" data-dl="png">PNG image<span>${appSettings.exportLight !== false ? 'white background' : 'as shown'}</span></button>
+            <button type="button" data-dl="svg">SVG vector<span>for journals</span></button>
+            <button type="button" data-dl="csv">CSV data<span>plotted values</span></button>
         </div>`;
 }
 
@@ -7460,8 +7541,8 @@ function initChartTools() {
         if (!box || box.querySelector('.chart-tools')) return;
         const t = document.createElement('div');
         t.className = 'chart-tools';
-        t.innerHTML = `<button type="button" class="ct-btn" data-act="menu" title="Download plot" aria-label="Download ${m.label}">⬇</button>` +
-                      `<button type="button" class="ct-btn" data-act="cfg" title="Plot settings" aria-label="${m.label} settings">⚙</button>`;
+        t.innerHTML = `<button type="button" class="ct-btn" data-act="menu" title="Download plot" aria-label="Download ${m.label}">${ICON_DOWNLOAD}</button>` +
+                      `<button type="button" class="ct-btn" data-act="cfg" title="Plot settings" aria-label="${m.label} settings">${ICON_SLIDERS}</button>`;
         t.addEventListener('click', e => {
             const b = e.target.closest('.ct-btn'); if (!b) return;
             e.stopPropagation();
@@ -7997,6 +8078,11 @@ function initCitePanel() {
     const bibBtn = document.getElementById('citeBibBtn');
     bibBtn.addEventListener('click', async () => flash(bibBtn, 'Copied!', await copyTextToClipboard(citationBibTeX())));
     document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeCitePanel(); closeEventTypePanel(); } });
+    // Escape closes whichever drawer is open, through its own close button (same behaviour as clicking it)
+    document.addEventListener('keydown', e => {
+        if (e.key !== 'Escape' || e.defaultPrevented) return;
+        document.querySelectorAll('.modal-panel.active .modal-close').forEach(b => b.click());
+    });
 }
 
 function showCiteAtStartup() {

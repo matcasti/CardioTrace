@@ -1015,6 +1015,43 @@ def responsive_review_phones(b, base):
     check(hit, 'at 240 px the app name never covers the top-bar buttons')
     check(not a.errors, f'no errors {a.errors[:1]}'); a.close()
 
+@test
+def ui_alignment_and_contrast(b, base):
+    "Record blocks line up without gaps; every accent is legible in both themes; Escape closes any drawer; HR plot follows the data"
+    a = App(b, base, 1440, 900); p = a.open()
+    r = p.evaluate("""() => { const R = s => document.querySelector(s).getBoundingClientRect();
+        const c = document.querySelector('#chartsGrid .grid-stack-item-content').getBoundingClientRect();
+        return { strip: R('.session-strip').height, exp: R('.export-card').height, stripTop: R('.session-strip').top, expTop: R('.export-card').top,
+                 statsL: R('.stats-grid').left, statsB: R('.stats-grid').bottom, chartL: c.left, chartT: c.top, bannerL: R('#sessionBanner').left }; }""")
+    check(abs(r['strip'] - r['exp']) < 1 and abs(r['stripTop'] - r['expTop']) < 1, f"session strip and export card share top and height {r['strip']:.0f}/{r['exp']:.0f}")
+    check(abs(r['chartL'] - r['statsL']) < 1 and abs(r['chartL'] - r['bannerL']) < 1, f"plot cards start on the same edge as the other blocks {r['chartL']:.0f}/{r['statsL']:.0f}")
+    check(abs((r['chartT'] - r['statsB']) - 16) < 1.5, f"16 px between the numbers and the plots ({r['chartT'] - r['statsB']:.1f})")
+    nat = p.evaluate("""() => { const c = document.getElementById('controlsPanel'); c.style.alignItems = 'start';
+        const h = [...c.querySelectorAll(':scope > .control-section')].map(e => e.getBoundingClientRect().height); c.style.alignItems = ''; return h; }""")
+    check(abs(nat[0] - nat[1]) <= 24, f'the two cards are close in height on their own, so stretching leaves no visible gap {nat}')
+    bad = p.evaluate("""() => {
+        const cv = document.createElement('canvas'); cv.width = cv.height = 1; const cx = cv.getContext('2d', {willReadFrequently: true});
+        const rgb = s => { cx.clearRect(0,0,1,1); cx.fillStyle = '#000'; cx.fillStyle = s; cx.fillRect(0,0,1,1); return [...cx.getImageData(0,0,1,1).data].slice(0,3); };
+        const v = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+        const out = [];
+        for (const theme of ['dark', 'light']) for (const acc of Object.keys(ACCENT_PRESETS)) {
+            appSettings.appearance.accent = acc; applyAppearance(); setThemeMode(theme);
+            const btn = document.getElementById('connectBtn'), cs = getComputedStyle(btn);
+            const onFill = contrastRatio(rgb(cs.color), rgb(cs.backgroundColor));
+            const ink = rgb(v('--accent-ink')), inkMin = Math.min(...['--surface-1', '--surface-2', '--bg-primary'].map(n => contrastRatio(ink, rgb(v(n)))));
+            const line = contrastRatio(rgb(getComputedStyle(document.querySelector('.tab-btn.is-active'), '::after').backgroundColor), rgb(v('--bg-primary')));
+            if (onFill < 4.5 || inkMin < 4.5 || line < 3) out.push(`${theme}/${acc} button ${onFill.toFixed(2)} ink ${inkMin.toFixed(2)} tab ${line.toFixed(2)}`);
+        }
+        appSettings.appearance.accent = 'indigo'; applyAppearance(); setThemeMode('dark');
+        return out; }""")
+    check(not bad, f'7 accents × 2 themes: button text ≥ 4.5:1, accent text ≥ 4.5:1 on every surface, active-tab mark ≥ 3:1 {bad[:3]}')
+    p.click('#settingsBtn'); p.wait_for_timeout(400); p.keyboard.press('Escape'); p.wait_for_timeout(400)
+    check(not p.evaluate("document.getElementById('settingsPanel').classList.contains('active')"), 'Escape closes Settings (and any other open drawer)')
+    sid = p.evaluate(SESSION, {'n': 300, 'name': 'Flat'}); p.evaluate(f"restoreSession({sid})"); p.wait_for_timeout(900)
+    hr = p.evaluate("(() => { const l = document.getElementById('hrChart').layout; return { r: l.yaxis.range, n: (l.annotations || []).length }; })()")
+    check(hr['r'][0] > 40 and hr['r'][1] < 120 and hr['n'] <= 2, f"the heart-rate axis follows the data (75 bpm), not 0–220, and zone names do not pile up {hr}")
+    check(not a.errors, f'no errors {a.errors[:1]}'); a.close()
+
 def main():
     if not os.path.isdir(NM):
         sys.exit('Run `npm install` inside tests/ first (test-only copies of Plotly, GridStack and JSZip).')

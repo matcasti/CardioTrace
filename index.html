@@ -251,30 +251,32 @@
                         <div class="button-row">
                             <div class="split-btn">
                                 <button class="btn btn-primary" id="reportBtn" disabled title="Open a printable HTML report">Report</button>
-                                <button class="btn btn-primary split-btn-side" id="reportOptionsBtn" title="Choose what the report contains" aria-label="Report contents">⚙</button>
+                                <button class="btn btn-primary split-btn-side" id="reportOptionsBtn" title="Choose what the report contains" aria-label="Report contents"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 7h9M17 7h3M4 12h3M11 12h9M4 17h11M19 17h1"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="17" r="2"/></svg></button>
                             </div>
                             <button class="btn btn-secondary" id="artifactBtn" title="Detect and correct artifacts and ectopic beats">Artifacts</button>
                         </div>
-                        <div class="toggle-group">
-                            <span class="toggle-label">RR only</span>
-                            <label class="switch">
-                                <input type="checkbox" id="txtToggle">
-                                <span class="slider"></span>
-                            </label>
-                        </div>
-                        <div class="toggle-group">
-                            <span class="toggle-label">Include raw data</span>
-                            <label class="switch">
-                                <input type="checkbox" id="rawDataToggle">
-                                <span class="slider"></span>
-                            </label>
-                        </div>
-                        <div class="toggle-group" title="Also download the stored ECG (Polar sensors) as a separate CSV file">
-                            <span class="toggle-label">ECG file</span>
-                            <label class="switch">
-                                <input type="checkbox" id="ecgToggle">
-                                <span class="slider"></span>
-                            </label>
+                        <div class="export-options" role="group" aria-label="Download options">
+                            <div class="toggle-group">
+                                <span class="toggle-label">RR only</span>
+                                <label class="switch">
+                                    <input type="checkbox" id="txtToggle">
+                                    <span class="slider"></span>
+                                </label>
+                            </div>
+                            <div class="toggle-group">
+                                <span class="toggle-label">Include raw data</span>
+                                <label class="switch">
+                                    <input type="checkbox" id="rawDataToggle">
+                                    <span class="slider"></span>
+                                </label>
+                            </div>
+                            <div class="toggle-group" title="Also download the stored ECG (Polar sensors) as a separate CSV file">
+                                <span class="toggle-label">ECG file</span>
+                                <label class="switch">
+                                    <input type="checkbox" id="ecgToggle">
+                                    <span class="slider"></span>
+                                </label>
+                            </div>
                         </div>
                     </div>
                 </section>
@@ -309,15 +311,15 @@
             <div id="recordModeBar" class="record-mode-bar" style="display:none;">
                 <div class="record-mode-bar-inner">
                     <button class="mode-btn" id="focusModeBtn" title="Focus Mode — hide controls and charts">
-                        <span class="mode-btn-icon">🎯</span>
+                        <span class="mode-btn-icon"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5"/></svg></span>
                         <span class="mode-btn-label">Focus</span>
                     </button>
                     <button class="mode-btn" id="biofeedbackModeBtn" title="Biofeedback — guided breathing at 0.1 Hz">
-                        <span class="mode-btn-icon">🫁</span>
+                        <span class="mode-btn-icon"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 9c3-3 6 3 9 0s6-3 9 0"/><path d="M3 15c3-3 6 3 9 0s6-3 9 0"/></svg></span>
                         <span class="mode-btn-label">Biofeedback</span>
                     </button>
                     <button class="mode-btn" id="monitorWindowBtn" title="Open subject monitor in a separate window">
-                        <span class="mode-btn-icon">📺</span>
+                        <span class="mode-btn-icon"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 20h8"/></svg></span>
                         <span class="mode-btn-label">Monitor</span>
                     </button>
                 </div>
@@ -1006,7 +1008,7 @@
                         </label>
                     </div>
                     <div class="sett-card" style="margin-top:8px;">
-                        <p class="sett-hint-text">Each plot has its own ⬇ download and ⚙ settings buttons (top-right of the plot).</p>
+                        <p class="sett-hint-text">Each plot has its own download and settings buttons (top-right of the plot).</p>
                         <button class="btn btn-secondary" id="settingsReportBtn" style="width:100%;margin-top:10px;">Choose report contents…</button>
                     </div>
                 </div>
